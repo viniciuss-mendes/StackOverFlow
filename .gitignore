@@ -1,0 +1,13 @@
+# Build
+.gradle/
+build/
+*.class
+
+# Data files created by the program
+/data/
+
+# Editors and systems
+.idea/
+*.iml
+.vscode/
+.DS_Store
