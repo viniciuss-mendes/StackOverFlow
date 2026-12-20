@@ -45,6 +45,7 @@
       <a href="https://github.com/viniciuss-mendes/StackOverFlow#running-it">rode o projeto</a>.</p>
     <p class="recado bom" role="status" th:if="${aviso}" th:text="${aviso}"></p>
     <p class="recado ruim" role="alert" th:if="${erro}" th:text="${erro}"></p>
+    <p class="recado ruim" role="alert" th:if="${param.vencido}">O formulário ficou aberto por tempo demais, e nada foi enviado. Preencha de novo.</p>
     <th:block th:replace="${conteudo}"/>
   </main>
   <footer class="largura">
