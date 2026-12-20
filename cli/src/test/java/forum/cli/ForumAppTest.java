@@ -60,18 +60,23 @@ class ForumAppTest {
                         SIGN_UP,
                         SIGN_IN,
                         lines("1", "Como ordenar uma lista?", "Java;Coleções", "s"),
-                        lines("2", "java;colecoes", "1"),
+                        lines("2", "[java] listas", "1"),
                         lines("1", "Use List.sort.", "s"),
                         lines("2", "1", "Funcionou!", "s"),
+                        lines("5", "1"),
                         lines("3", "0", "2"),
-                        lines("3", "0"),
+                        lines("0", "0"),
+                        lines("2", "bruno@example.com", "Bruno", "senha-secreta", "s"),
+                        lines("1", "bruno@example.com", "senha-secreta"),
+                        lines("2", "coleções", "1", "3", "0", "2", "3", "0", "0"),
                         lines("0", "0", "0"));
 
         assertTrue(output.contains("Conta criada."));
-        assertTrue(output.contains("1) Use List.sort."));
+        assertTrue(output.contains("1) [aceita] Use List.sort."));
         assertTrue(output.contains("> Funcionou! (Ana, 02/01/2026 03:04)"));
         assertTrue(output.contains("Por Ana em 02/01/2026 03:04 | nota -1"));
-        assertTrue(output.contains("Você já votou aqui."));
+        assertTrue(output.contains("Seu voto atual: não gostei."));
+        assertTrue(output.contains("Não dá para votar no que você escreveu."));
         assertTrue(output.stripTrailing().endsWith("Até logo!"));
     }
 

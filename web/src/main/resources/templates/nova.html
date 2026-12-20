@@ -3,15 +3,24 @@
 <body>
 <section class="estreita">
   <h1>Nova pergunta</h1>
-  <form class="cartao formulario" th:action="@{/perguntas/nova}" method="post">
-    <label for="texto">Pergunta</label>
-    <small id="ajuda-texto">A primeira linha é o título nas listas.</small>
-    <textarea id="texto" name="texto" rows="9" required maxlength="5000" autofocus aria-describedby="ajuda-texto" th:text="${texto}"></textarea>
+  <form class="formulario" th:action="@{/perguntas/nova}" method="post">
+    <label for="titulo">Título</label>
+    <input id="titulo" name="titulo" required maxlength="150" autofocus th:value="${titulo}">
+    <label for="texto">Detalhes</label>
+    <small id="ajuda-texto">O que você tentou e o que aconteceu. Aceita Markdown: <code>`código`</code>, <code>**negrito**</code>, <code>- lista</code> e blocos entre <code>```</code>.</small>
+    <textarea id="texto" name="texto" rows="12" maxlength="4800" aria-describedby="ajuda-texto" th:text="${texto}"></textarea>
     <label for="palavras">Palavras-chave</label>
-    <small id="ajuda-palavras">Separe por ponto e vírgula. Exemplo: java; coleções</small>
+    <small id="ajuda-palavras">Até 10, separadas por ponto e vírgula. Exemplo: java; coleções</small>
     <input id="palavras" name="palavras" required aria-describedby="ajuda-palavras" th:value="${palavras}">
-    <button>Publicar</button>
+    <p class="botoes"><button>Publicar</button> <button class="secundario" name="previa" value="true">Ver como fica</button></p>
   </form>
+  <th:block th:if="${previa != null}">
+    <h2 id="previa">Prévia</h2>
+    <div class="previa">
+      <h3 th:text="${titulo}">Título</h3>
+      <div class="markdown" th:utext="${previa}">Texto</div>
+    </div>
+  </th:block>
 </section>
 </body>
 </html>

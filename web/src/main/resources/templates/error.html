@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org" th:attr="data-tema=${tema?.value()}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,7 +7,7 @@
   <link rel="stylesheet" th:href="@{/estilo.css}">
 </head>
 <body>
-  <main class="estreita">
+  <main class="largura estreita">
     <h1>Não foi possível abrir a página</h1>
     <p th:text="${mensagem} ?: 'O endereço não existe ou houve um erro.'">Mensagem</p>
     <p><a class="botao" th:href="@{/}">Voltar ao início</a></p>

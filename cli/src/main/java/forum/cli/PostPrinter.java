@@ -34,7 +34,7 @@ final class PostPrinter {
         for (int i = 0; i < questions.size(); i++) {
             Question question = questions.get(i);
             terminal.print(
-                    "  " + (i + 1) + ") " + question.summary() + " [nota " + question.score() + "]"
+                    "  " + (i + 1) + ") " + question.title() + " [nota " + question.score() + "]"
                             + (question.active() ? "" : " [arquivada]"));
             terminal.print("     " + String.join(", ", question.keywords()));
         }
@@ -51,7 +51,8 @@ final class PostPrinter {
         terminal.print(answers.isEmpty() ? "Ainda não há respostas." : "RESPOSTAS");
         for (int i = 0; i < answers.size(); i++) {
             Answer answer = answers.get(i);
-            terminal.print("\n" + (i + 1) + ") " + answer.text());
+            String mark = answer.id() == question.acceptedAnswerId() ? "[aceita] " : "";
+            terminal.print("\n" + (i + 1) + ") " + mark + answer.text());
             terminal.print(details(answer.authorId(), answer.createdAt(), answer.score()));
             comments(answer.target());
         }

@@ -7,15 +7,21 @@ import forum.domain.Target;
 import forum.domain.User;
 import forum.domain.Vote;
 import forum.storage.RecordCodec;
-import java.io.DataInput;
+import java.io.DataInputStream;
 import java.io.DataOutput;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
-/** The binary format of each record. Fields are read in the order they are written. */
+/**
+ * The binary format of each record. Fields are read in the order they are written. New fields go to the
+ * end, so that records from older versions, which stop before them, can still be read.
+ */
 final class Codecs {
+
+    /** Version 1 only had 1, for a positive vote, and 0, for a negative one. */
+    private static final int VOTE_TAKEN_BACK = 2;
 
     static final RecordCodec<User> USER =
             new RecordCodec<>() {
@@ -25,11 +31,17 @@ final class Codecs {
                     out.writeUTF(user.name());
                     out.writeUTF(user.email());
                     out.writeUTF(user.passwordHash());
+                    out.writeInt(user.reputation());
                 }
 
                 @Override
-                public User read(DataInput in) throws IOException {
-                    return new User(in.readInt(), in.readUTF(), in.readUTF(), in.readUTF());
+                public User read(DataInputStream in) throws IOException {
+                    return new User(
+                            in.readInt(),
+                            in.readUTF(),
+                            in.readUTF(),
+                            in.readUTF(),
+                            readNewerInt(in));
                 }
             };
 
@@ -47,10 +59,12 @@ final class Codecs {
                         out.writeUTF(keyword);
                     }
                     out.writeBoolean(question.active());
+                    out.writeInt(question.acceptedAnswerId());
+                    out.writeInt(question.answerCount());
                 }
 
                 @Override
-                public Question read(DataInput in) throws IOException {
+                public Question read(DataInputStream in) throws IOException {
                     int id = in.readInt();
                     int authorId = in.readInt();
                     Instant createdAt = Instant.ofEpochMilli(in.readLong());
@@ -62,7 +76,15 @@ final class Codecs {
                         keywords.add(in.readUTF());
                     }
                     return new Question(
-                            id, authorId, createdAt, score, text, keywords, in.readBoolean());
+                            id,
+                            authorId,
+                            createdAt,
+                            score,
+                            text,
+                            keywords,
+                            in.readBoolean(),
+                            readNewerInt(in),
+                            readNewerInt(in));
                 }
             };
 
@@ -80,7 +102,7 @@ final class Codecs {
                 }
 
                 @Override
-                public Answer read(DataInput in) throws IOException {
+                public Answer read(DataInputStream in) throws IOException {
                     return new Answer(
                             in.readInt(),
                             in.readInt(),
@@ -104,7 +126,7 @@ final class Codecs {
                 }
 
                 @Override
-                public Comment read(DataInput in) throws IOException {
+                public Comment read(DataInputStream in) throws IOException {
                     return new Comment(
                             in.readInt(),
                             in.readInt(),
@@ -121,29 +143,35 @@ final class Codecs {
                     out.writeInt(vote.id());
                     out.writeInt(vote.userId());
                     writeTarget(vote.target(), out);
-                    out.writeBoolean(vote.positive());
+                    out.writeByte(vote.value() == 0 ? VOTE_TAKEN_BACK : vote.value() > 0 ? 1 : 0);
                     out.writeLong(vote.createdAt().toEpochMilli());
                 }
 
                 @Override
-                public Vote read(DataInput in) throws IOException {
+                public Vote read(DataInputStream in) throws IOException {
+                    int id = in.readInt();
+                    int userId = in.readInt();
+                    Target target = readTarget(in);
+                    byte kind = in.readByte();
+                    int value = kind == VOTE_TAKEN_BACK ? 0 : kind == 1 ? 1 : -1;
                     return new Vote(
-                            in.readInt(),
-                            in.readInt(),
-                            readTarget(in),
-                            in.readBoolean(),
-                            Instant.ofEpochMilli(in.readLong()));
+                            id, userId, target, value, Instant.ofEpochMilli(in.readLong()));
                 }
             };
 
     private Codecs() {}
+
+    /** Reads a field that version 1 did not have. Its records get zero. */
+    private static int readNewerInt(DataInputStream in) throws IOException {
+        return in.available() > 0 ? in.readInt() : 0;
+    }
 
     private static void writeTarget(Target target, DataOutput out) throws IOException {
         out.writeBoolean(target.type() == Target.Type.QUESTION);
         out.writeInt(target.id());
     }
 
-    private static Target readTarget(DataInput in) throws IOException {
+    private static Target readTarget(DataInputStream in) throws IOException {
         Target.Type type = in.readBoolean() ? Target.Type.QUESTION : Target.Type.ANSWER;
         return new Target(type, in.readInt());
     }

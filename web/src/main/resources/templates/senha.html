@@ -3,13 +3,13 @@
 <body>
 <section class="estreita">
   <h1>Trocar senha</h1>
-  <form class="cartao formulario" th:action="@{/senha}" method="post">
+  <form class="formulario" th:action="@{/senha}" method="post">
     <label for="atual">Senha atual</label>
     <input id="atual" name="atual" type="password" required autofocus autocomplete="current-password">
     <label for="nova">Nova senha</label>
     <small id="ajuda-nova">Pelo menos 8 caracteres.</small>
     <input id="nova" name="nova" type="password" required minlength="8" autocomplete="new-password" aria-describedby="ajuda-nova">
-    <button>Salvar</button>
+    <p class="botoes"><button>Salvar</button></p>
   </form>
 </section>
 </body>

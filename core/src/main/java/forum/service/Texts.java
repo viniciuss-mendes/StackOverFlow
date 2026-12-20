@@ -11,6 +11,7 @@ import java.util.Locale;
 final class Texts {
 
     static final int MAX_LENGTH = 5_000;
+    static final int MAX_TITLE_LENGTH = 150;
     static final int MAX_KEYWORDS = 10;
 
     private Texts() {}
@@ -21,6 +22,18 @@ final class Texts {
      */
     static String line(String text) {
         return text.replaceAll("\\p{Cc}+", " ").strip();
+    }
+
+    /** The text of a question, whose first line is the title. */
+    static String question(String text) {
+        String clean = post(text, "A pergunta está vazia.");
+        if (clean.lines().findFirst().orElseThrow().length() > MAX_TITLE_LENGTH) {
+            throw new ForumException(
+                    "O título, que é a primeira linha, passa de "
+                            + MAX_TITLE_LENGTH
+                            + " caracteres.");
+        }
+        return clean;
     }
 
     /** The text of a post, which may have several lines. */
@@ -38,7 +51,7 @@ final class Texts {
 
     /**
      * Splits on semicolons and reduces each keyword to lowercase letters and digits without accents,
-     * plus the symbols in names such as C++, C# and Node.js.
+     * plus the symbols in names such as C++, C# and Node.js. Spaces become hyphens.
      */
     static List<String> keywords(String text) {
         List<String> keywords = new ArrayList<>();
@@ -46,7 +59,9 @@ final class Texts {
             String keyword =
                     Normalizer.normalize(part, Normalizer.Form.NFD)
                             .toLowerCase(Locale.ROOT)
-                            .replaceAll("[^\\p{L}\\p{N}+#.]", "");
+                            .strip()
+                            .replaceAll("\\s+", "-")
+                            .replaceAll("[^\\p{L}\\p{N}+#.-]", "");
             if (keyword.isEmpty() || keywords.contains(keyword)) {
                 continue;
             }

@@ -3,17 +3,24 @@ package forum.web;
 import forum.domain.User;
 import forum.service.AccountService;
 import java.io.IOException;
+import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
 import org.springframework.security.authentication.AuthenticationProvider;
 import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.LockedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.AuthorityUtils;
+import org.springframework.security.core.session.SessionRegistry;
+import org.springframework.security.core.session.SessionRegistryImpl;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.WebAuthenticationDetails;
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy;
+import org.springframework.security.web.session.HttpSessionEventPublisher;
 
 /** Anyone can read. Everything else needs an account. */
 @Configuration
@@ -25,49 +32,95 @@ class SecurityConfiguration {
                     + " base-uri 'none'; frame-ancestors 'none'";
 
     @Bean
-    SecurityFilterChain security(HttpSecurity http) throws Exception {
+    SecurityFilterChain security(HttpSecurity http, SessionRegistry sessions) throws Exception {
         return http.authorizeHttpRequests(
                         requests ->
                                 requests.requestMatchers(
-                                                "/entrar", "/cadastro", "/error", "/estilo.css",
-                                                "/icone.svg")
+                                                "/entrar", "/cadastro", "/tema", "/error",
+                                                "/estilo.css", "/icone.svg")
                                         .permitAll()
                                         .requestMatchers("/perguntas/nova")
                                         .authenticated()
-                                        .requestMatchers(HttpMethod.GET, "/", "/perguntas/*")
+                                        .requestMatchers(
+                                                HttpMethod.GET,
+                                                "/",
+                                                "/busca",
+                                                "/perguntas/*",
+                                                "/palavras",
+                                                "/pessoas/*",
+                                                "/motor",
+                                                "/motor/laboratorio")
                                         .permitAll()
                                         .anyRequest()
                                         .authenticated())
+                // Choosing the colors changes nothing on the server, and needs no session.
+                .csrf(csrf -> csrf.ignoringRequestMatchers("/tema"))
                 .formLogin(
                         login ->
                                 login.loginPage("/entrar")
                                         .usernameParameter("email")
                                         .passwordParameter("senha")
-                                        .failureUrl("/entrar?erro"))
+                                        .failureHandler(
+                                                (request, response, failure) ->
+                                                        response.sendRedirect(
+                                                                failure instanceof LockedException
+                                                                        ? "/entrar?espere"
+                                                                        : "/entrar?erro")))
                 .logout(logout -> logout.logoutUrl("/sair").logoutSuccessUrl("/"))
+                // Without a limit of sessions, only so that changing the password can end the others.
+                .sessionManagement(
+                        management ->
+                                management
+                                        .maximumSessions(-1)
+                                        .sessionRegistry(sessions)
+                                        .expiredUrl("/entrar?expirou"))
                 .headers(
                         headers ->
                                 headers.contentSecurityPolicy(
-                                        policy -> policy.policyDirectives(CONTENT_POLICY)))
+                                                policy -> policy.policyDirectives(CONTENT_POLICY))
+                                        .referrerPolicy(
+                                                referrer ->
+                                                        referrer.policy(
+                                                                ReferrerPolicy.SAME_ORIGIN)))
                 .build();
     }
 
     @Bean
+    SessionRegistry sessions() {
+        return new SessionRegistryImpl();
+    }
+
+    /** Tells the registry when a session ends. */
+    @Bean
+    HttpSessionEventPublisher sessionEvents() {
+        return new HttpSessionEventPublisher();
+    }
+
+    @Bean
     AuthenticationProvider authentication(AccountService accounts) {
-        return new AccountAuthentication(accounts);
+        return new AccountAuthentication(accounts, new SignInLimiter(Clock.systemUTC()));
     }
 
     /** Checks the email and password with the same rules as the command line. */
-    private record AccountAuthentication(AccountService accounts)
+    private record AccountAuthentication(AccountService accounts, SignInLimiter limiter)
             implements AuthenticationProvider {
 
         @Override
         public Authentication authenticate(Authentication request) {
+            String email = request.getName();
+            String address =
+                    request.getDetails() instanceof WebAuthenticationDetails details
+                            ? details.getRemoteAddress()
+                            : "";
+            if (!limiter.tryAcquire(address, email)) {
+                throw new LockedException("Too many wrong passwords");
+            }
             String password = String.valueOf(request.getCredentials());
             try {
                 User user =
-                        accounts.signIn(request.getName(), password.toCharArray())
+                        accounts.signIn(email, password.toCharArray())
                                 .orElseThrow(() -> new BadCredentialsException("Wrong sign-in"));
+                limiter.succeeded(address, email);
                 return UsernamePasswordAuthenticationToken.authenticated(
                         new Member(user.id(), user.name()),
                         null,

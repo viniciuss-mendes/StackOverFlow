@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org" th:replace="~{base :: pagina('Laboratório da árvore B+', ~{::section})}">
+<body>
+<section>
+  <h1>Laboratório da árvore B+</h1>
+  <p class="introducao">O mesmo código que indexa o fórum, com poucas chaves por nó para caber na tela. Nas folhas estão todas as chaves, em
+    ordem. Os nós de cima só dizem por onde descer.</p>
+  <nav class="abas" aria-label="Exemplos">
+    <a th:href="@{/motor/laboratorio(chaves=${crescendo},max=${roteiro.maxKeys},passo=4)}">Crescer</a>
+    <a th:href="@{/motor/laboratorio(chaves=${encolhendo},max=${roteiro.maxKeys},passo=9)}">Encolher</a>
+    <a th:href="@{/motor/laboratorio(chaves='',max=${roteiro.maxKeys})}">Árvore vazia</a>
+  </nav>
+
+  <div class="rolagem desenho" tabindex="0" role="region" aria-label="Desenho da árvore" th:with="d=${resultado.drawing}">
+    <svg xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="explicacao" th:attr="width=${d.width},height=${d.height},viewBox=|0 0 ${d.width} ${d.height}|">
+      <line th:each="l : ${d.lines}" th:attr="x1=${l.x1},y1=${l.y1},x2=${l.x2},y2=${l.y2}" th:class="${l.read} ? 'lido' : null"/>
+      <g th:each="b : ${d.boxes}" th:class="|${b.changed ? 'mudou' : ''} ${b.read ? 'lido' : ''}|">
+        <rect th:attr="x=${b.x},y=${b.y},width=${b.width}" height="34" rx="2"/>
+        <text th:each="c : ${b.cells}" th:attr="x=${c.x},y=${b.y + 22}" th:text="${c.text}">10</text>
+      </g>
+    </svg>
+  </div>
+  <p id="explicacao" role="status" th:text="${resultado.explanation}">O que aconteceu.</p>
+  <p class="meta"><th:block th:text="${resultado.height} == 1 ? '1 nível' : |${resultado.height} níveis|"/>, <th:block th:text="${resultado.nodes} == 1 ? '1 nó' : |${resultado.nodes} nós|"/>.
+    <span class="legenda mudou">Mudou agora</span> <span class="legenda lido">Caminho até a chave</span></p>
+
+  <p class="paginas">
+    <a th:if="${roteiro.step > 0}" th:href="@{/motor/laboratorio(chaves=${roteiro.text()},max=${roteiro.maxKeys},passo=${roteiro.step - 1})}">Passo anterior</a>
+    <span class="meta" th:text="|Passo ${roteiro.step} de ${roteiro.operations.size()}|">Passo 1 de 2</span>
+    <a th:if="${roteiro.step < roteiro.operations.size()}" th:href="@{/motor/laboratorio(chaves=${roteiro.text()},max=${roteiro.maxKeys},passo=${roteiro.step + 1})}">Próximo passo</a>
+  </p>
+  <ol class="roteiro" aria-label="Operações">
+    <li th:each="o, i : ${roteiro.operations}" th:classappend="${i.count > roteiro.step} ? 'depois'">
+      <a th:href="@{/motor/laboratorio(chaves=${roteiro.text()},max=${roteiro.maxKeys},passo=${i.count})}" th:attr="aria-current=${i.count == roteiro.step} ? 'step' : null"
+         th:text="${o > 0} ? |+${o}| : |−${-o}|">+10</a></li>
+  </ol>
+
+  <form class="linha" th:unless="${vitrine}" th:action="@{/motor/laboratorio}" method="get">
+    <input type="hidden" name="chaves" th:value="${roteiro.text()}">
+    <input type="hidden" name="passo" th:value="${roteiro.step}">
+    <input type="hidden" name="max" th:value="${roteiro.maxKeys}">
+    <label>Chave, de 1 a 999 <input type="number" name="nova" min="1" max="999" required autofocus th:disabled="${roteiro.full()}"></label>
+    <button name="remover" value="false" th:disabled="${roteiro.full()}">Inserir</button>
+    <button class="secundario" name="remover" value="true" th:disabled="${roteiro.full()}">Remover</button>
+  </form>
+  <p class="meta">Chaves por nó:
+    <a th:each="m : ${ {3, 4, 5} }" th:href="@{/motor/laboratorio(chaves=${roteiro.text()},max=${m},passo=${roteiro.step})}" th:attr="aria-current=${m == roteiro.maxKeys} ? 'true' : null" th:text="${m}">3</a></p>
+</section>
+</body>
+</html>

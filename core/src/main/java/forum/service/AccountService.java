@@ -6,25 +6,30 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.regex.Pattern;
 
 /**
  * Sign-up, sign-in and passwords. Safe for several threads. Hashing is slow on purpose, so it runs
- * outside the lock.
+ * outside the transactions, which would make everyone else wait.
  */
 public final class AccountService {
 
     public static final int MIN_PASSWORD_LENGTH = 8;
 
     private static final int MAX_NAME_LENGTH = 100;
+    private static final int MAX_PASSWORD_LENGTH = 200;
     private static final Pattern EMAIL = Pattern.compile("[^@\\s]+@[^@\\s.]+(\\.[^@\\s.]+)+");
 
     private final ForumDatabase database;
     private final PasswordHasher hasher;
+    /** Compared with the password when there is no account, to take the same time. */
+    private final String hashOfNobody;
 
     public AccountService(ForumDatabase database, PasswordHasher hasher) {
         this.database = database;
         this.hasher = hasher;
+        this.hashOfNobody = hasher.hash(UUID.randomUUID().toString().toCharArray());
     }
 
     public User register(String name, String email, char[] password) throws IOException {
@@ -38,18 +43,18 @@ public final class AccountService {
         }
         requireStrong(password);
         String hash = hasher.hash(password);
-        synchronized (this) {
-            // Someone may have taken the email in the meantime.
-            requireAvailable(cleanEmail);
-            return database.addUser(new User(0, cleanName, cleanEmail, hash));
-        }
+        return database.write(
+                () -> {
+                    // Someone may have taken the email in the meantime.
+                    requireAvailable(cleanEmail);
+                    return database.addUser(User.draft(cleanName, cleanEmail, hash));
+                });
     }
 
     /** Checks an email before asking for the rest of the sign-up, and returns it normalized. */
     public String requireAvailable(String email) throws IOException {
         String clean = normalize(email);
-        if (!EMAIL.matcher(clean).matches()
-                || isTooLong(clean)) {
+        if (!EMAIL.matcher(clean).matches() || isTooLong(clean)) {
             throw new ForumException("E-mail inválido.");
         }
         if (find(clean).isPresent()) {
@@ -58,37 +63,46 @@ public final class AccountService {
         return clean;
     }
 
-    /** Empty when the email or the password is wrong, without telling which one. */
+    /**
+     * Empty when the email or the password is wrong. Does not tell which one, not even by how long it
+     * takes.
+     */
     public Optional<User> signIn(String email, char[] password) throws IOException {
         String clean = normalize(email);
-        if (isTooLong(clean)) {
-            return Optional.empty();
-        }
-        return find(clean).filter(u -> hasher.matches(password, u.passwordHash()));
+        Optional<User> user = isTooLong(clean) ? Optional.empty() : find(clean);
+        boolean matches =
+                password.length <= MAX_PASSWORD_LENGTH
+                        && hasher.matches(
+                                password, user.map(User::passwordHash).orElse(hashOfNobody));
+        return matches ? user : Optional.empty();
     }
 
     public void changePassword(int userId, char[] current, char[] replacement) throws IOException {
-        User user = get(userId);
+        User user = user(userId);
         if (!hasher.matches(current, user.passwordHash())) {
             throw new ForumException("Senha atual incorreta.");
         }
         requireStrong(replacement);
-        User updated = user.withPasswordHash(hasher.hash(replacement));
-        synchronized (this) {
-            database.updateUser(updated);
-        }
+        String hash = hasher.hash(replacement);
+        // Reads the account again, as its reputation may have changed in the meantime.
+        database.write(
+                () -> {
+                    database.updateUser(user(userId).withPasswordHash(hash));
+                    return null;
+                });
+    }
+
+    public User user(int userId) throws IOException {
+        return database.read(() -> database.user(userId))
+                .orElseThrow(() -> new ForumException("Esta pessoa não existe."));
     }
 
     public String nameOf(int userId) throws IOException {
-        return get(userId).name();
+        return user(userId).name();
     }
 
-    private synchronized User get(int userId) throws IOException {
-        return database.user(userId);
-    }
-
-    private synchronized Optional<User> find(String cleanEmail) throws IOException {
-        return database.userByEmail(cleanEmail);
+    private Optional<User> find(String cleanEmail) throws IOException {
+        return database.read(() -> database.userByEmail(cleanEmail));
     }
 
     private static String normalize(String email) {
@@ -103,6 +117,10 @@ public final class AccountService {
         if (password.length < MIN_PASSWORD_LENGTH) {
             throw new ForumException(
                     "A senha deve ter pelo menos " + MIN_PASSWORD_LENGTH + " caracteres.");
+        }
+        if (password.length > MAX_PASSWORD_LENGTH) {
+            throw new ForumException(
+                    "A senha passa de " + MAX_PASSWORD_LENGTH + " caracteres.");
         }
     }
 }

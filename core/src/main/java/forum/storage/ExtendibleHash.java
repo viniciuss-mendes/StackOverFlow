@@ -1,9 +1,7 @@
 package forum.storage;
 
-import java.io.Closeable;
 import java.io.IOException;
-import java.io.RandomAccessFile;
-import java.nio.file.Path;
+import java.nio.ByteBuffer;
 import java.util.OptionalLong;
 
 /**
@@ -13,26 +11,26 @@ import java.util.OptionalLong;
  * directory doubles only when the bucket already uses every bit of it. The low bits of the key pick
  * the directory entry, which spreads sequential ids evenly.
  */
-final class ExtendibleHash implements Closeable {
+final class ExtendibleHash {
 
     private static final int DIRECTORY_HEADER = Integer.BYTES;
     private static final int ENTRY_SIZE = Integer.BYTES + Long.BYTES;
 
-    private final RandomAccessFile directory;
-    private final RandomAccessFile buckets;
+    private final DataFile directory;
+    private final DataFile buckets;
     private final int bucketCapacity;
 
-    ExtendibleHash(Path directoryPath, Path bucketsPath, int bucketCapacity) throws IOException {
+    ExtendibleHash(DataFile directory, DataFile buckets, int bucketCapacity) throws IOException {
         if (bucketCapacity < 1) {
             throw new IllegalArgumentException("The bucket capacity must be positive");
         }
         this.bucketCapacity = bucketCapacity;
-        this.directory = new RandomAccessFile(directoryPath.toFile(), "rw");
-        this.buckets = new RandomAccessFile(bucketsPath.toFile(), "rw");
+        this.directory = directory;
+        this.buckets = buckets;
         if (directory.length() == 0) {
             long first = appendBucket(new Bucket(0));
-            directory.writeInt(0);
-            directory.writeLong(first);
+            directory.writeInt(0, 0);
+            directory.writeLong(DIRECTORY_HEADER, first);
         }
     }
 
@@ -57,11 +55,20 @@ final class ExtendibleHash implements Closeable {
         }
     }
 
-    @Override
-    public void close() throws IOException {
-        try (directory) {
-            buckets.close();
-        }
+    /** How {@link #get} goes from the key to the value. */
+    HashLookup lookup(int key) throws IOException {
+        long address = bucketAddress(key);
+        Bucket bucket = readBucket(address);
+        int index = bucket.indexOf(key);
+        return new HashLookup(
+                key,
+                globalDepth(),
+                key & ((1 << globalDepth()) - 1),
+                address / bucketSize(),
+                bucket.localDepth,
+                bucket.count,
+                bucketCapacity,
+                index < 0 ? OptionalLong.empty() : OptionalLong.of(bucket.values[index]));
     }
 
     private void split(int key, long address, Bucket full) throws IOException {
@@ -84,56 +91,52 @@ final class ExtendibleHash implements Closeable {
         // Entries that shared the old bucket and have the new bit set now point to the new one.
         int suffix = key & (newBit - 1);
         for (int entry = suffix | newBit; entry < 1 << globalDepth; entry += newBit << 1) {
-            directory.seek(DIRECTORY_HEADER + (long) entry * Long.BYTES);
-            directory.writeLong(oneAddress);
+            directory.writeLong(DIRECTORY_HEADER + (long) entry * Long.BYTES, oneAddress);
         }
     }
 
     private void doubleDirectory(int globalDepth) throws IOException {
-        byte[] addresses = new byte[(1 << globalDepth) * Long.BYTES];
-        directory.seek(DIRECTORY_HEADER);
-        directory.readFully(addresses);
-        directory.write(addresses);
-        directory.seek(0);
-        directory.writeInt(globalDepth + 1);
+        byte[] addresses = directory.read(DIRECTORY_HEADER, (1 << globalDepth) * Long.BYTES);
+        directory.write(directory.length(), addresses);
+        directory.writeInt(0, globalDepth + 1);
     }
 
     private int globalDepth() throws IOException {
-        directory.seek(0);
-        return directory.readInt();
+        return directory.readInt(0);
     }
 
     private long bucketAddress(int key) throws IOException {
         int entry = key & ((1 << globalDepth()) - 1);
-        directory.seek(DIRECTORY_HEADER + (long) entry * Long.BYTES);
-        return directory.readLong();
+        return directory.readLong(DIRECTORY_HEADER + (long) entry * Long.BYTES);
+    }
+
+    private int bucketSize() {
+        return 2 * Integer.BYTES + bucketCapacity * ENTRY_SIZE;
     }
 
     private Bucket readBucket(long address) throws IOException {
-        buckets.seek(address);
-        Bucket bucket = new Bucket(buckets.readInt());
-        int count = buckets.readInt();
+        ByteBuffer bytes = ByteBuffer.wrap(buckets.read(address, bucketSize()));
+        Bucket bucket = new Bucket(bytes.getInt());
+        int count = bytes.getInt();
         for (int i = 0; i < count; i++) {
-            bucket.set(i, buckets.readInt(), buckets.readLong());
+            bucket.set(i, bytes.getInt(), bytes.getLong());
         }
         return bucket;
     }
 
     private long appendBucket(Bucket bucket) throws IOException {
         long address = buckets.length();
-        buckets.setLength(address + 2 * Integer.BYTES + (long) bucketCapacity * ENTRY_SIZE);
         writeBucket(address, bucket);
         return address;
     }
 
     private void writeBucket(long address, Bucket bucket) throws IOException {
-        buckets.seek(address);
-        buckets.writeInt(bucket.localDepth);
-        buckets.writeInt(bucket.count);
+        ByteBuffer bytes = ByteBuffer.allocate(bucketSize());
+        bytes.putInt(bucket.localDepth).putInt(bucket.count);
         for (int i = 0; i < bucket.count; i++) {
-            buckets.writeInt(bucket.keys[i]);
-            buckets.writeLong(bucket.values[i]);
+            bytes.putInt(bucket.keys[i]).putLong(bucket.values[i]);
         }
+        buckets.write(address, bytes.array());
     }
 
     private final class Bucket {

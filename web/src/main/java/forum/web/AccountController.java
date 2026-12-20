@@ -2,8 +2,11 @@ package forum.web;
 
 import forum.service.AccountService;
 import forum.service.ForumException;
+import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.core.session.SessionInformation;
+import org.springframework.security.core.session.SessionRegistry;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -16,9 +19,11 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 class AccountController {
 
     private final AccountService accounts;
+    private final SessionRegistry sessions;
 
-    AccountController(AccountService accounts) {
+    AccountController(AccountService accounts, SessionRegistry sessions) {
         this.accounts = accounts;
+        this.sessions = sessions;
     }
 
     @GetMapping("/entrar")
@@ -61,6 +66,7 @@ class AccountController {
             @AuthenticationPrincipal Member member,
             @RequestParam String atual,
             @RequestParam String nova,
+            HttpSession current,
             Model model,
             RedirectAttributes next)
             throws IOException {
@@ -70,7 +76,12 @@ class AccountController {
             model.addAttribute("erro", e.getMessage());
             return "senha";
         }
-        next.addFlashAttribute("aviso", "Senha alterada.");
+        for (SessionInformation session : sessions.getAllSessions(member, false)) {
+            if (!session.getSessionId().equals(current.getId())) {
+                session.expireNow();
+            }
+        }
+        next.addFlashAttribute("aviso", "Senha alterada. Quem estava usando a conta em outro lugar precisa entrar de novo.");
         return "redirect:/";
     }
 }

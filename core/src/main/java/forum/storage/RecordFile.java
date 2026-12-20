@@ -2,12 +2,10 @@ package forum.storage;
 
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
-import java.io.Closeable;
 import java.io.DataInputStream;
 import java.io.DataOutputStream;
 import java.io.IOException;
-import java.io.RandomAccessFile;
-import java.nio.file.Path;
+import java.nio.ByteBuffer;
 
 /**
  * Variable-length records in a file, addressed by position.
@@ -15,34 +13,40 @@ import java.nio.file.Path;
  * <p>Layout: the last id used (int), then each record as {@code deleted (byte), capacity (int),
  * length (int), bytes}. A record that grows past its capacity moves to the end of the file.
  */
-final class RecordFile<T> implements Closeable {
+final class RecordFile<T> {
 
-    private static final int HEADER_SIZE = Integer.BYTES;
-    private static final int CAPACITY_OFFSET = 1;
+    private static final int FILE_HEADER = Integer.BYTES;
+    private static final int RECORD_HEADER = 1 + 2 * Integer.BYTES;
+    private static final byte[] NOTHING = {};
 
-    private final RandomAccessFile file;
+    @FunctionalInterface
+    interface PositionVisitor {
+        void visit(long position) throws IOException;
+    }
+
+    private record Header(boolean deleted, int capacity, int length) {}
+
+    private final DataFile file;
     private final RecordCodec<T> codec;
 
-    RecordFile(Path path, RecordCodec<T> codec) throws IOException {
-        this.file = new RandomAccessFile(path.toFile(), "rw");
+    RecordFile(DataFile file, RecordCodec<T> codec) throws IOException {
+        this.file = file;
         this.codec = codec;
-        if (file.length() < HEADER_SIZE) {
-            file.writeInt(0);
+        if (file.length() < FILE_HEADER) {
+            file.write(0, new byte[FILE_HEADER]);
         }
     }
 
     /** Reserves and returns the next id. Ids start at 1 and are never reused. */
     int nextId() throws IOException {
         int id = lastId() + 1;
-        file.seek(0);
-        file.writeInt(id);
+        file.writeInt(0, id);
         return id;
     }
 
     /** The last id handed out, or 0 when there is none. */
     int lastId() throws IOException {
-        file.seek(0);
-        return file.readInt();
+        return file.readInt(0);
     }
 
     /** Adds a record and returns its position. */
@@ -51,45 +55,62 @@ final class RecordFile<T> implements Closeable {
     }
 
     T read(long position) throws IOException {
-        file.seek(position);
-        if (file.readBoolean()) {
+        Header header = header(position);
+        if (header.deleted) {
             throw new IOException("The record at " + position + " was deleted");
         }
-        file.readInt();
-        byte[] bytes = new byte[file.readInt()];
-        file.readFully(bytes);
+        byte[] bytes = file.read(position + RECORD_HEADER, header.length);
         return codec.read(new DataInputStream(new ByteArrayInputStream(bytes)));
     }
 
     /** Replaces a record and returns its position, which changes if it no longer fits. */
     long update(long position, T record) throws IOException {
         byte[] bytes = encode(record);
-        file.seek(position + CAPACITY_OFFSET);
-        int capacity = file.readInt();
-        if (bytes.length <= capacity) {
-            file.writeInt(bytes.length);
-            file.write(bytes);
+        Header header = header(position);
+        if (bytes.length <= header.capacity) {
+            write(position, new Header(false, header.capacity, bytes.length), bytes);
             return position;
         }
-        long moved = append(bytes);
-        file.seek(position);
-        file.writeBoolean(true);
-        return moved;
+        write(position, new Header(true, header.capacity, header.length), NOTHING);
+        return append(bytes);
     }
 
-    @Override
-    public void close() throws IOException {
-        file.close();
+    /**
+     * Visits the position of every record, from the start of the file. For files written before there
+     * were transactions: what an interrupted write left at the end becomes a deleted record.
+     */
+    void scan(PositionVisitor visitor) throws IOException {
+        long position = FILE_HEADER;
+        while (position < file.length()) {
+            long left = file.length() - position - RECORD_HEADER;
+            Header header = left < 0 ? null : header(position);
+            if (header == null || header.capacity < 0 || header.capacity > left) {
+                write(position, new Header(true, (int) Math.max(0, left), 0), NOTHING);
+                return;
+            }
+            if (!header.deleted) {
+                visitor.visit(position);
+            }
+            position += RECORD_HEADER + header.capacity;
+        }
     }
 
     private long append(byte[] bytes) throws IOException {
         long position = file.length();
-        file.seek(position);
-        file.writeBoolean(false);
-        file.writeInt(bytes.length);
-        file.writeInt(bytes.length);
-        file.write(bytes);
+        write(position, new Header(false, bytes.length, bytes.length), bytes);
         return position;
+    }
+
+    private Header header(long position) throws IOException {
+        ByteBuffer bytes = ByteBuffer.wrap(file.read(position, RECORD_HEADER));
+        return new Header(bytes.get() != 0, bytes.getInt(), bytes.getInt());
+    }
+
+    private void write(long position, Header header, byte[] content) throws IOException {
+        ByteBuffer bytes = ByteBuffer.allocate(RECORD_HEADER + content.length);
+        bytes.put((byte) (header.deleted ? 1 : 0));
+        bytes.putInt(header.capacity).putInt(header.length).put(content);
+        file.write(position, bytes.array());
     }
 
     private byte[] encode(T record) throws IOException {
