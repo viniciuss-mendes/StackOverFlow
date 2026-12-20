@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org" th:fragment="pagina(titulo, conteudo)">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title th:text="${titulo} + ' · Fórum'">Fórum</title>
+  <link rel="icon" type="image/svg+xml" th:href="@{/icone.svg}">
+  <link rel="stylesheet" th:href="@{/estilo.css}">
+</head>
+<body>
+  <a class="pular" href="#conteudo">Ir para o conteúdo</a>
+  <header class="topo">
+    <div class="topo-dentro">
+      <a class="marca" th:href="@{/}">Fórum</a>
+      <form class="busca" th:action="@{/}" method="get" role="search">
+        <input type="search" name="busca" th:value="${busca}" aria-label="Buscar por palavras-chave"
+               placeholder="Buscar: java; coleções">
+        <button class="secundario">Buscar</button>
+      </form>
+      <nav aria-label="Principal">
+        <th:block th:if="${membro != null}">
+          <a class="botao" th:href="@{/perguntas/nova}">Perguntar</a>
+          <details class="menu">
+            <summary th:text="${membro.name}">Nome</summary>
+            <div class="menu-itens">
+              <a th:href="@{/minhas}">Minhas perguntas</a>
+              <a th:href="@{/senha}">Trocar senha</a>
+              <form th:action="@{/sair}" method="post"><button>Sair</button></form>
+            </div>
+          </details>
+        </th:block>
+        <th:block th:if="${membro == null}">
+          <a th:href="@{/entrar}">Entrar</a>
+          <a class="botao" th:href="@{/cadastro}">Criar conta</a>
+        </th:block>
+      </nav>
+    </div>
+  </header>
+  <main id="conteudo">
+    <p class="aviso" role="status" th:if="${aviso}" th:text="${aviso}"></p>
+    <p class="erro" role="alert" th:if="${erro}" th:text="${erro}"></p>
+    <th:block th:replace="${conteudo}"/>
+  </main>
+</body>
+</html>
