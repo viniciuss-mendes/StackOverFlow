@@ -1,1 +1,3 @@
-rootProject.name = "stackoverflow-cli"
+rootProject.name = "stackoverflow"
+
+include("core", "cli", "web")

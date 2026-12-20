@@ -1,31 +1,17 @@
-plugins {
-    application
-}
+subprojects {
+    apply(plugin = "java")
 
-repositories {
-    mavenCentral()
-}
+    repositories {
+        mavenCentral()
+    }
 
-dependencies {
-    testImplementation(platform("org.junit:junit-bom:5.11.4"))
-    testImplementation("org.junit.jupiter:junit-jupiter")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-}
+    tasks.withType<JavaCompile>().configureEach {
+        options.encoding = "UTF-8"
+        options.release = 17
+        options.compilerArgs.addAll(listOf("-Xlint:all", "-Werror"))
+    }
 
-application {
-    mainClass = "forum.Main"
-}
-
-tasks.withType<JavaCompile>().configureEach {
-    options.encoding = "UTF-8"
-    options.release = 17
-    options.compilerArgs.addAll(listOf("-Xlint:all", "-Werror"))
-}
-
-tasks.named<JavaExec>("run") {
-    standardInput = System.`in`
-}
-
-tasks.test {
-    useJUnitPlatform()
+    tasks.withType<Test>().configureEach {
+        useJUnitPlatform()
+    }
 }

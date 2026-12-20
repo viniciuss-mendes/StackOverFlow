@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org" th:replace="~{base :: pagina(${pagina.title}, ~{::section})}">
+<body>
+<section>
+  <article th:replace="~{partes :: post(${pagina.question}, ${pagina.question.id}, null, ${pagina})}"></article>
+  <h2 class="subtitulo" th:text="${pagina.answers.empty} ? 'Ainda não há respostas' : (${pagina.answers.size()} == 1 ? '1 resposta' : |${pagina.answers.size()} respostas|)">Respostas</h2>
+  <th:block th:each="a : ${pagina.answers}">
+    <article th:replace="~{partes :: post(${a}, ${pagina.question.id}, ${a.id}, null)}"></article>
+  </th:block>
+  <form class="cartao formulario" th:if="${membro != null}" method="post"
+        th:action="@{/perguntas/{id}/respostas(id=${pagina.question.id})}">
+    <label for="resposta">Sua resposta</label>
+    <textarea id="resposta" name="texto" rows="6" required maxlength="5000"></textarea>
+    <button>Publicar resposta</button>
+  </form>
+  <p class="vazio" th:if="${membro == null}"><a th:href="@{/entrar}">Entre</a> para responder, comentar e votar.</p>
+</section>
+</body>
+</html>

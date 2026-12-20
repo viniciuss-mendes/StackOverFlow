@@ -1,0 +1,10 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org" th:replace="~{base :: pagina('Minhas perguntas', ~{::section})}">
+<body>
+<section>
+  <h1>Minhas perguntas</h1>
+  <th:block th:if="${!perguntas.empty}"><ul th:replace="~{partes :: lista(${perguntas})}"></ul></th:block>
+  <p class="vazio" th:if="${perguntas.empty}">Você ainda não fez perguntas.</p>
+</section>
+</body>
+</html>

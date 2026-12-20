@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org" th:replace="~{base :: pagina('Entrar', ~{::section})}">
+<body>
+<section class="estreita">
+  <h1>Entrar</h1>
+  <p class="erro" role="alert" th:if="${param.erro}">E-mail ou senha incorretos.</p>
+  <form class="cartao formulario" th:action="@{/entrar}" method="post">
+    <label for="email">E-mail</label>
+    <input id="email" name="email" type="email" required autofocus autocomplete="username">
+    <label for="senha">Senha</label>
+    <input id="senha" name="senha" type="password" required autocomplete="current-password">
+    <button>Entrar</button>
+  </form>
+  <p class="vazio">Não tem conta? <a th:href="@{/cadastro}">Criar conta</a></p>
+</section>
+</body>
+</html>
