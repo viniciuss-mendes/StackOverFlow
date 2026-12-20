@@ -89,6 +89,15 @@ Each layer only knows the ones below it, and `storage` knows nothing about forum
 modules: `core`, with everything from `service` down and no dependencies, and the two interfaces,
 `cli` and `web`.
 
+```text
+core/  forum.domain    users, questions, answers, comments and votes
+       forum.service   rules, permissions and passwords
+       forum.data      the records and the indexes that find them
+       forum.storage   files, B+ tree, extendible hash and inverted index
+cli/   forum.cli       menus for the terminal
+web/   forum.web       pages, with Spring Boot, Spring Security and Thymeleaf
+```
+
 | To find | Structure | Why |
 | --- | --- | --- |
 | A record by id | Extendible hash | Reads one directory entry and one bucket, and grows one bucket at a time |
@@ -114,8 +123,7 @@ hash needs to know: every other index stores ids, not positions.
 The storage structures run thousands of random operations and are compared with the Java collections
 that should give the same result, including after the files are reopened. The rules have their own
 tests, whole sessions are typed into the menus line by line, and the web tests send requests to the
-whole application. CI runs everything on Linux and
-Windows.
+whole application. CI runs everything on Linux and Windows.
 
 ## Limitations
 
@@ -130,13 +138,15 @@ Windows.
 
 ## History and credits
 
-This started as a group assignment in a college course on data structures for files. The original code
+**Current version (2026):** [Vinicius Silva Mendes](https://github.com/viniciuss-mendes), who rewrote the
+program from scratch, storage structures included, and added the web interface.
+
+**Original version:** a group assignment in a college course on data structures for files. Its code
 credits **Lucas Bottrel Lopes de Moura** as author of the entity classes and **Prof. Marcos Kutova** for
 the B+ tree, extendible hash and inverted list. It is still in the
 [first commits](https://github.com/viniciuss-mendes/StackOverFlow/tree/3762113).
 
-In 2026 I rewrote the program from scratch, storage structures included. The rewrite fixed, among
-others, these problems of the original:
+The rewrite fixed, among others, these problems of the original:
 
 | Original | Now |
 | --- | --- |
