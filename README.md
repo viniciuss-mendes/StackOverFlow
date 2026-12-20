@@ -2,34 +2,42 @@
 
 [![CI](https://github.com/viniciuss-mendes/StackOverFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/viniciuss-mendes/StackOverFlow/actions/workflows/ci.yml)
 
-A question-and-answer forum in Java 17, for the browser and for the terminal, that stores its data in
-files it manages itself. There is no database: the **B+ tree**, the **extendible hash** and the
-**inverted index** that find the records on disk are part of this repository, with no dependencies.
-The web version uses Spring Boot on top of the same rules and the same files.
+A question-and-answer forum in Java 17, for the browser and for the terminal, with its own storage
+engine instead of a database. The **transactions**, the **B+ tree**, the **extendible hash** and the
+**ranked text search** are part of this repository, with no dependencies. The web version uses Spring
+Boot on top of the same rules and the same files.
 
+**[See a read-only copy](https://viniciuss-mendes.github.io/StackOverFlow/)**, or go straight to the
+[tree that grows step by step](https://viniciuss-mendes.github.io/StackOverFlow/motor/laboratorio.html).
 The interface is in Portuguese.
 
 ![A question with its votes, comments and answers](docs/question.png)
 
 <details>
-<summary>Home page</summary>
+<summary>The B+ tree lab, and what the files look like inside</summary>
 
-![The latest questions, with their scores and keywords](docs/home.png)
+![A B+ tree after a split, with the nodes that changed and the path of the search](docs/lab.png)
+
+![A search in the text index, node by node](docs/engine.png)
 
 </details>
 
 ## What it does
 
-- Create an account, sign in and change the password
-- Ask, edit and archive questions
-- Search by one or more keywords, ignoring case and accents, with the best score first
-- Answer, comment and vote, once per person on each question or answer
-- Keep everything between runs
+- Ask, answer and comment, with Markdown and a preview
+- Vote, change the vote or take it back, and accept the answer that solved the question
+- Earn reputation from votes and accepted answers
+- Search questions and answers by relevance, ignoring case, accents and plurals, and filter by keyword:
+  `[java] ordenar lista`
+- Browse by person, by keyword, or only what nobody has answered
+- Look inside the engine: the nodes that a search reads, the way from an id to a byte of the file, and a
+  lab where you insert and remove keys and see the tree split and merge
+- Light and dark themes, and pages that work without any script
 
 In the terminal, it looks like this:
 
 ```text
-Palavras-chave, separadas por ponto e vírgula (;): java;colecoes
+Busca (para filtrar por palavra-chave, use colchetes: [java]): [java] ordenar lista
   1) Como ordenar uma lista? [nota 1]
      java, colecoes
 Abrir a pergunta (0 para voltar): 1
@@ -41,7 +49,7 @@ Palavras-chave: java, colecoes
 --------------------------------------------------
 RESPOSTAS
 
-1) Use List.sort.
+1) [aceita] Use List.sort.
 Por Bruno em 02/01/2026 03:10 | nota 0
     > Funcionou! (Ana, 02/01/2026 03:12)
 ```
@@ -93,7 +101,7 @@ modules: `core`, with everything from `service` down and no dependencies, and th
 core/  forum.domain    users, questions, answers, comments and votes
        forum.service   rules, permissions and passwords
        forum.data      the records and the indexes that find them
-       forum.storage   files, B+ tree, extendible hash and inverted index
+       forum.storage   transactions, B+ tree, extendible hash and text index
 cli/   forum.cli       menus for the terminal
 web/   forum.web       pages, with Spring Boot, Spring Security and Thymeleaf
 ```
@@ -101,11 +109,22 @@ web/   forum.web       pages, with Spring Boot, Spring Security and Thymeleaf
 | To find | Structure | Why |
 | --- | --- | --- |
 | A record by id | Extendible hash | Reads one directory entry and one bucket, and grows one bucket at a time |
-| A user by email, the answers to a question, the comments on a post, someone's vote | B+ tree that accepts repeated keys | One key leads to many records, which sit next to each other in linked leaves |
-| Questions by keyword | Inverted index | Each term has its own list of ids, and a search with several terms intersects them |
+| A user by email, the answers to a question, someone's vote | B+ tree that accepts repeated keys | One key leads to many records, which sit next to each other in linked leaves |
+| Questions by keyword or by text | Inverted index, with its terms in a B+ tree | Each term has its own list of ids and weights, which BM25 turns into a ranking |
 
-Records have variable length. One that outgrows its space moves to the end of the file, and only the
-hash needs to know: every other index stores ids, not positions.
+### Transactions
+
+One vote changes a vote, a score, the reputation of the author and their indexes: several files. Either
+all of them change, or none.
+
+1. A transaction keeps its changes in memory, in pages of 4 KB.
+2. To commit, the new pages go to a **write-ahead log**, with a checksum, and the program waits for the
+   disk to confirm. From then on the transaction happened.
+3. Only then do the files change. Once the log passes 4 MB, the files are forced to the disk and the log
+   is emptied.
+
+After a crash, the next start repeats the transactions that are complete in the log and ignores one that
+was cut short.
 
 ### Security
 
@@ -114,25 +133,34 @@ hash needs to know: every other index stores ids, not positions.
 - Only the author can change or archive a post. The service layer checks this, not the menus.
 - Control characters are removed from what people write, so a post cannot send commands to the
   terminal of whoever reads it.
-- The pages run no scripts, and a Content Security Policy blocks any that a post might try to add. Text
-  is escaped, and forms carry a token so that other sites cannot submit them.
+- The pages run no scripts, and a Content Security Policy blocks any that a post might try to add. HTML
+  in a post is shown as text, links only go to web and email addresses, and forms carry a token so that
+  other sites cannot submit them.
+- After five wrong passwords, an address waits five minutes to try that account again. Changing the
+  password ends the other sessions.
 - A file lock stops two copies of the program from writing to the same data.
 
 ### Tests
 
-The storage structures run thousands of random operations and are compared with the Java collections
-that should give the same result, including after the files are reopened. The rules have their own
-tests, whole sessions are typed into the menus line by line, and the web tests send requests to the
-whole application. CI runs everything on Linux and Windows.
+- **Power loss:** a simulated disk stops at every single write of a session with 13 operations, and loses
+  any part of what was not confirmed. After each one, every record is compared with every index, and the
+  forum must be exactly as it was before or after the operation. Another test kills a real process.
+- **Storage:** thousands of random operations are compared with the Java collections that should give the
+  same result, including after the files are reopened.
+- **Old files:** a folder written by the previous version is opened and converted.
+- **Interfaces:** whole sessions are typed into the menus, and requests go through the whole web
+  application.
+
+CI runs everything on Linux and Windows.
 
 ## Limitations
 
 - It is meant to run on your own computer. The web version only accepts connections from it, because it
-  has no HTTPS and no limit on sign-in attempts.
+  has no HTTPS.
 - The password protects the interface, not the files: whoever can open the data folder can read the
   posts.
-- There are no transactions. If the computer stops in the middle of a write, an index may no longer
-  match its records.
+- One transaction runs at a time, and readers wait for it.
+- The search knows the common plurals of Portuguese, but not verb forms or typing mistakes.
 - There is no password recovery, because the program does not send email.
 - Space left by records that moved is not reused.
 

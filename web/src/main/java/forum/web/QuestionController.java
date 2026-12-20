@@ -1,10 +1,12 @@
 package forum.web;
 
+import forum.domain.Answer;
 import forum.domain.Question;
 import forum.domain.Target;
 import forum.service.ForumException;
 import forum.service.ForumService;
 import java.io.IOException;
+import java.util.List;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
@@ -17,7 +19,8 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @Controller
 class QuestionController {
 
-    private static final int LATEST = 30;
+    private static final int PAGE_SIZE = 10;
+    private static final int COMMON_KEYWORDS = 12;
 
     private final ForumService forum;
     private final Pages pages;
@@ -27,24 +30,51 @@ class QuestionController {
         this.pages = pages;
     }
 
+    /**
+     * @param antes only questions older than the one with this id
+     */
     @GetMapping("/")
-    String home(@RequestParam(defaultValue = "") String busca, Model model) throws IOException {
-        model.addAttribute("busca", busca);
-        if (busca.isBlank()) {
-            model.addAttribute("perguntas", pages.list(forum.latest(LATEST)));
-            return "inicio";
+    String home(
+            @RequestParam(defaultValue = "false") boolean abertas,
+            @RequestParam(defaultValue = "" + Integer.MAX_VALUE) int antes,
+            Model model)
+            throws IOException {
+        // One more than it shows, to know whether there are others.
+        List<Question> found = forum.latest(antes, PAGE_SIZE + 1, abertas);
+        List<Question> shown = found.stream().limit(PAGE_SIZE).toList();
+        model.addAttribute("perguntas", pages.list(shown, List.of()));
+        model.addAttribute("abertas", abertas);
+        if (found.size() > shown.size()) {
+            model.addAttribute("proxima", shown.get(shown.size() - 1).id());
         }
+        model.addAttribute(
+                "comuns", forum.keywords().stream().limit(COMMON_KEYWORDS).toList());
+        return "inicio";
+    }
+
+    @GetMapping("/busca")
+    String search(
+            @RequestParam(defaultValue = "") String q,
+            @RequestParam(defaultValue = "1") int pagina,
+            Model model)
+            throws IOException {
+        model.addAttribute("busca", q);
+        int page = Math.min(Math.max(pagina, 1), Integer.MAX_VALUE / PAGE_SIZE);
         try {
-            model.addAttribute("perguntas", pages.list(forum.search(busca)));
+            ForumService.Results results = forum.search(q, (page - 1) * PAGE_SIZE, PAGE_SIZE);
+            model.addAttribute("perguntas", pages.list(results.questions(), results.terms()));
+            model.addAttribute("total", results.total());
+            model.addAttribute("pagina", page);
+            model.addAttribute("ultima", page >= (results.total() + PAGE_SIZE - 1) / PAGE_SIZE);
         } catch (ForumException e) {
             model.addAttribute("erro", e.getMessage());
         }
-        return "inicio";
+        return "busca";
     }
 
     @GetMapping("/minhas")
     String own(@AuthenticationPrincipal Member member, Model model) throws IOException {
-        model.addAttribute("perguntas", pages.list(forum.questionsBy(member.id())));
+        model.addAttribute("perguntas", pages.list(forum.questionsBy(member.id()), List.of()));
         return "minhas";
     }
 
@@ -53,24 +83,34 @@ class QuestionController {
         return "nova";
     }
 
+    /**
+     * @param previa show how the question will look instead of publishing it
+     */
     @PostMapping("/perguntas/nova")
     String ask(
             @AuthenticationPrincipal Member member,
+            @RequestParam String titulo,
             @RequestParam String texto,
             @RequestParam String palavras,
+            @RequestParam(defaultValue = "false") boolean previa,
             Model model,
             RedirectAttributes next)
             throws IOException {
-        try {
-            Question question = forum.ask(member.id(), texto, palavras);
-            next.addFlashAttribute("aviso", "Pergunta publicada.");
-            return toQuestion(question.id());
-        } catch (ForumException e) {
-            model.addAttribute("erro", e.getMessage());
-            model.addAttribute("texto", texto);
-            model.addAttribute("palavras", palavras);
-            return "nova";
+        if (previa) {
+            model.addAttribute("previa", Markdown.toHtml(texto));
+        } else {
+            try {
+                Question question = forum.ask(member.id(), join(titulo, texto), palavras);
+                next.addFlashAttribute("aviso", "Pergunta publicada.");
+                return toQuestion(question.id());
+            } catch (ForumException e) {
+                model.addAttribute("erro", e.getMessage());
+            }
         }
+        model.addAttribute("titulo", titulo);
+        model.addAttribute("texto", texto);
+        model.addAttribute("palavras", palavras);
+        return "nova";
     }
 
     @GetMapping("/perguntas/{id}")
@@ -84,6 +124,7 @@ class QuestionController {
     String editQuestion(
             @PathVariable int id,
             @AuthenticationPrincipal Member member,
+            @RequestParam String titulo,
             @RequestParam String texto,
             @RequestParam String palavras,
             RedirectAttributes next)
@@ -91,7 +132,7 @@ class QuestionController {
         attempt(
                 next,
                 "Pergunta alterada.",
-                () -> forum.editQuestion(member.id(), id, texto, palavras));
+                () -> forum.editQuestion(member.id(), id, join(titulo, texto), palavras));
         return toQuestion(id);
     }
 
@@ -112,8 +153,14 @@ class QuestionController {
             @RequestParam String texto,
             RedirectAttributes next)
             throws IOException {
-        attempt(next, "Resposta publicada.", () -> forum.answer(member.id(), id, texto));
-        return toQuestion(id);
+        try {
+            Answer answer = forum.answer(member.id(), id, texto);
+            next.addFlashAttribute("aviso", "Resposta publicada.");
+            return toPost(id, answer.id());
+        } catch (ForumException e) {
+            next.addFlashAttribute("erro", e.getMessage());
+            return toQuestion(id);
+        }
     }
 
     @PostMapping("/perguntas/{id}/respostas/{resposta}/editar")
@@ -125,7 +172,7 @@ class QuestionController {
             RedirectAttributes next)
             throws IOException {
         attempt(next, "Resposta alterada.", () -> forum.editAnswer(member.id(), resposta, texto));
-        return toQuestion(id);
+        return toPost(id, resposta);
     }
 
     @PostMapping("/perguntas/{id}/respostas/{resposta}/arquivar")
@@ -137,6 +184,18 @@ class QuestionController {
             throws IOException {
         attempt(next, "Resposta arquivada.", () -> forum.archiveAnswer(member.id(), resposta));
         return toQuestion(id);
+    }
+
+    /** Accepts the answer, or takes that back when it was the accepted one. */
+    @PostMapping("/perguntas/{id}/respostas/{resposta}/aceitar")
+    String accept(
+            @PathVariable int id,
+            @PathVariable int resposta,
+            @AuthenticationPrincipal Member member,
+            RedirectAttributes next)
+            throws IOException {
+        attempt(next, null, () -> forum.accept(member.id(), resposta));
+        return toPost(id, resposta);
     }
 
     /**
@@ -152,23 +211,26 @@ class QuestionController {
             throws IOException {
         Target target = target(id, resposta);
         attempt(next, "Comentário publicado.", () -> forum.comment(member.id(), target, texto));
-        return toQuestion(id);
+        return toPost(id, resposta);
     }
 
     /**
      * @param resposta the answer to vote on. Without it, the vote is on the question.
+     * @param valor 1, -1, or 0 to take the vote back
      */
     @PostMapping("/perguntas/{id}/votos")
     String vote(
             @PathVariable int id,
             @AuthenticationPrincipal Member member,
             @RequestParam(required = false) Integer resposta,
-            @RequestParam boolean positivo,
+            @RequestParam int valor,
             RedirectAttributes next)
             throws IOException {
         Target target = target(id, resposta);
-        attempt(next, "Voto registrado.", () -> forum.vote(member.id(), target, positivo));
-        return toQuestion(id);
+        // Anything else did not come from the form.
+        int value = Integer.signum(valor);
+        attempt(next, null, () -> forum.vote(member.id(), target, value));
+        return toPost(id, resposta);
     }
 
     private static Target target(int question, Integer answer) {
@@ -177,16 +239,35 @@ class QuestionController {
                 : new Target(Target.Type.ANSWER, answer);
     }
 
+    /** The first line of a question is its title. */
+    private static String join(String title, String details) {
+        if (title.isBlank()) {
+            throw new ForumException("Escreva um título.");
+        }
+        return title.replaceAll("\\R", " ") + "\n\n" + details;
+    }
+
     private static String toQuestion(int id) {
         return "redirect:/perguntas/" + id;
     }
 
-    /** Runs the action and leaves a message for the next page, with the result or the refusal. */
+    /** Back to the place in the page where the reader was. */
+    private static String toPost(int id, Integer answer) {
+        return toQuestion(id) + (answer == null ? "" : "#resposta-" + answer);
+    }
+
+    /**
+     * Runs the action and leaves a message for the next page.
+     *
+     * @param done what to say when it works, or null when the page already shows it
+     */
     private static void attempt(RedirectAttributes next, String done, Action action)
             throws IOException {
         try {
             action.run();
-            next.addFlashAttribute("aviso", done);
+            if (done != null) {
+                next.addFlashAttribute("aviso", done);
+            }
         } catch (ForumException e) {
             next.addFlashAttribute("erro", e.getMessage());
         }

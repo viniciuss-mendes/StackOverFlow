@@ -11,6 +11,8 @@ import java.util.List;
 /** What a signed-in user does with questions and answers. */
 final class QuestionScreens {
 
+    private static final int MAX_RESULTS = 20;
+
     private final Terminal terminal;
     private final ForumService forum;
     private final PostPrinter printer;
@@ -33,11 +35,15 @@ final class QuestionScreens {
     }
 
     void search() throws IOException {
-        String keywords = terminal.ask("\nPalavras-chave, separadas por ponto e vírgula (;)");
-        List<Question> found = forum.search(keywords);
+        String query = terminal.ask("\nBusca (para filtrar por palavra-chave, use colchetes: [java])");
+        ForumService.Results results = forum.search(query, 0, MAX_RESULTS);
+        List<Question> found = results.questions();
         if (found.isEmpty()) {
             terminal.print("Nenhuma pergunta encontrada.");
             return;
+        }
+        if (results.total() > found.size()) {
+            terminal.print("As " + found.size() + " melhores de " + results.total() + ":");
         }
         printer.list(found);
         int number = terminal.askNumber("Abrir a pergunta (0 para voltar)", found.size());
@@ -64,7 +70,7 @@ final class QuestionScreens {
             return;
         }
         List<String> options = List.of("Abrir", "Alterar", "Arquivar");
-        switch (terminal.choose(question.summary(), options, "Voltar")) {
+        switch (terminal.choose(question.title(), options, "Voltar")) {
             case 1 -> open(question.id());
             case 2 -> edit(question);
             case 3 -> {
@@ -101,7 +107,8 @@ final class QuestionScreens {
                                     "Responder",
                                     "Comentar",
                                     "Votar",
-                                    "Alterar ou arquivar resposta"),
+                                    "Alterar ou arquivar resposta",
+                                    "Aceitar uma resposta"),
                             "Voltar");
             if (option == 0) {
                 return;
@@ -111,7 +118,8 @@ final class QuestionScreens {
                     case 1 -> answer(question);
                     case 2 -> comment(question, answers);
                     case 3 -> vote(question, answers);
-                    default -> manageAnswer(answers);
+                    case 4 -> manageAnswer(answers);
+                    default -> accept(question, answers);
                 }
             } catch (ForumException e) {
                 terminal.print(e.getMessage());
@@ -138,14 +146,31 @@ final class QuestionScreens {
 
     private void vote(Question question, List<Answer> answers) throws IOException {
         Target target = chooseTarget(question, answers);
-        if (forum.hasVoted(userId, target)) {
-            terminal.print("Você já votou aqui.");
+        int current = forum.voteOf(userId, target);
+        if (current != 0) {
+            terminal.print("Seu voto atual: " + (current > 0 ? "gostei." : "não gostei."));
+        }
+        List<String> options = List.of("Gostei", "Não gostei", "Retirar o voto");
+        int option = terminal.choose("SEU VOTO", options, "Cancelar");
+        if (option > 0) {
+            forum.vote(userId, target, option == 1 ? 1 : option == 2 ? -1 : 0);
+            terminal.print(option == 3 ? "Voto retirado." : "Voto registrado.");
+        }
+    }
+
+    private void accept(Question question, List<Answer> answers) throws IOException {
+        if (answers.isEmpty()) {
+            terminal.print("Ainda não há respostas para aceitar.");
             return;
         }
-        int option = terminal.choose("SEU VOTO", List.of("Gostei", "Não gostei"), "Cancelar");
-        if (option > 0) {
-            forum.vote(userId, target, option == 1);
-            terminal.print("Voto registrado.");
+        int number = terminal.askNumber("Número da resposta (0 para voltar)", answers.size());
+        if (number > 0) {
+            Answer answer = answers.get(number - 1);
+            forum.accept(userId, answer.id());
+            terminal.print(
+                    answer.id() == question.acceptedAnswerId()
+                            ? "A resposta não está mais aceita."
+                            : "Resposta aceita.");
         }
     }
 

@@ -1,12 +1,27 @@
 <!DOCTYPE html>
-<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org" th:replace="~{base :: pagina(${#strings.isEmpty(busca)} ? 'Perguntas recentes' : 'Busca', ~{::section})}">
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org" th:replace="~{base :: pagina(${abertas} ? 'Sem resposta' : 'Perguntas recentes', ~{::section})}">
 <body>
-<section>
-  <h1 th:text="${#strings.isEmpty(busca)} ? 'Perguntas recentes' : |Resultados para “${busca}”|">Perguntas</h1>
-  <th:block th:if="${perguntas != null}">
-    <th:block th:if="${!perguntas.empty}"><ul th:replace="~{partes :: lista(${perguntas})}"></ul></th:block>
-    <p class="vazio" th:if="${perguntas.empty}" th:text="${#strings.isEmpty(busca)} ? 'Ainda não há perguntas. Faça a primeira!' : 'Nenhuma pergunta tem todas essas palavras-chave.'"></p>
-  </th:block>
+<section class="com-lateral">
+  <div>
+    <h1>Perguntas</h1>
+    <nav class="abas" aria-label="Filtro">
+      <a th:href="@{/}" th:attr="aria-current=${abertas} ? null : 'page'">Recentes</a>
+      <a th:href="@{/(abertas=true)}" th:attr="aria-current=${abertas} ? 'page' : null">Sem resposta</a>
+    </nav>
+    <th:block th:unless="${perguntas.empty}"><ol th:replace="~{partes :: lista(${perguntas})}"></ol></th:block>
+    <p class="vazio" th:if="${perguntas.empty}" th:text="${abertas} ? 'Todas as perguntas têm resposta.' : 'Ainda não há perguntas. Faça a primeira!'"></p>
+    <p class="paginas" th:if="${proxima}"><a th:href="@{/(abertas=${abertas},antes=${proxima})}">Perguntas mais antigas</a></p>
+  </div>
+  <aside>
+    <h2>Mais usadas</h2>
+    <p class="vazio" th:if="${comuns.empty}">Nenhuma palavra-chave ainda.</p>
+    <ul class="contagem">
+      <li th:each="k : ${comuns}"><a th:href="@{/busca(q=|[${k.name}]|)}" th:text="${k.name}">java</a> <span th:text="${k.questions}">1</span></li>
+    </ul>
+    <h2>Como buscar</h2>
+    <p>As palavras são procuradas nas perguntas e nas respostas, sem diferença de acentos nem de plural. As mais raras pesam mais.</p>
+    <p>Entre colchetes, filtra pela palavra-chave: <code>[java] ordenar</code>.</p>
+  </aside>
 </section>
 </body>
 </html>

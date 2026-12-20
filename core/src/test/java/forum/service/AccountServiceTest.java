@@ -94,6 +94,13 @@ class AccountServiceTest {
     }
 
     @Test
+    void longPasswordsAreRefusedInsteadOfHashed() throws IOException {
+        char[] huge = "x".repeat(201).toCharArray();
+        assertThrows(ForumException.class, () -> accounts.register("Ana", "ana@example.com", huge));
+        assertTrue(accounts.signIn("ana@example.com", huge).isEmpty());
+    }
+
+    @Test
     void refusesToOpenTheSameDataTwice() {
         assertThrows(DatabaseInUseException.class, () -> new ForumDatabase(folder));
     }

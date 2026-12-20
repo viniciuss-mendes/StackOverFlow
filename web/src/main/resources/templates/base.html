@@ -1,28 +1,32 @@
 <!DOCTYPE html>
-<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org" th:fragment="pagina(titulo, conteudo)">
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org" th:fragment="pagina(aba, conteudo)" th:attr="data-tema=${tema?.value()}">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title th:text="${titulo} + ' · Fórum'">Fórum</title>
+  <title th:text="${aba} + ' · Fórum'">Fórum</title>
   <link rel="icon" type="image/svg+xml" th:href="@{/icone.svg}">
   <link rel="stylesheet" th:href="@{/estilo.css}">
 </head>
 <body>
   <a class="pular" href="#conteudo">Ir para o conteúdo</a>
   <header class="topo">
-    <div class="topo-dentro">
+    <div class="largura">
       <a class="marca" th:href="@{/}">Fórum</a>
-      <form class="busca" th:action="@{/}" method="get" role="search">
-        <input type="search" name="busca" th:value="${busca}" aria-label="Buscar por palavras-chave"
-               placeholder="Buscar: java; coleções">
+      <nav aria-label="Principal">
+        <a th:href="@{/palavras}">Palavras-chave</a>
+        <a th:href="@{/motor}">Motor</a>
+      </nav>
+      <form class="busca" th:unless="${vitrine}" th:action="@{/busca}" method="get" role="search">
+        <input type="search" name="q" th:value="${busca}" aria-label="Buscar perguntas" placeholder="ordenar lista [java]">
         <button class="secundario">Buscar</button>
       </form>
-      <nav aria-label="Principal">
+      <div class="conta" th:unless="${vitrine}">
         <th:block th:if="${membro != null}">
           <a class="botao" th:href="@{/perguntas/nova}">Perguntar</a>
           <details class="menu">
             <summary th:text="${membro.name}">Nome</summary>
-            <div class="menu-itens">
+            <div>
+              <a th:href="@{/pessoas/{id}(id=${membro.id})}">Meu perfil</a>
               <a th:href="@{/minhas}">Minhas perguntas</a>
               <a th:href="@{/senha}">Trocar senha</a>
               <form th:action="@{/sair}" method="post"><button>Sair</button></form>
@@ -33,13 +37,23 @@
           <a th:href="@{/entrar}">Entrar</a>
           <a class="botao" th:href="@{/cadastro}">Criar conta</a>
         </th:block>
-      </nav>
+      </div>
     </div>
   </header>
-  <main id="conteudo">
-    <p class="aviso" role="status" th:if="${aviso}" th:text="${aviso}"></p>
-    <p class="erro" role="alert" th:if="${erro}" th:text="${erro}"></p>
+  <main id="conteudo" class="largura">
+    <p class="recado" th:if="${vitrine}">Esta é uma cópia só para leitura, com perguntas de exemplo. Para buscar, perguntar e votar,
+      <a href="https://github.com/viniciuss-mendes/StackOverFlow#running-it">rode o projeto</a>.</p>
+    <p class="recado bom" role="status" th:if="${aviso}" th:text="${aviso}"></p>
+    <p class="recado ruim" role="alert" th:if="${erro}" th:text="${erro}"></p>
     <th:block th:replace="${conteudo}"/>
   </main>
+  <footer class="largura">
+    <span>Sem banco de dados: os arquivos e os índices são <a th:href="@{/motor}">deste projeto</a>.</span>
+    <!--/* Without th:action, which would add a token, and so start a session, at the end of the page. */-->
+    <form th:unless="${vitrine}" th:attr="action=@{/tema}" method="post">
+      <input type="hidden" name="voltar" th:value="${endereco}">
+      <button class="texto" name="tema" th:value="${tema.next().value()}" th:text="|Tema: ${tema.label()}|">Tema</button>
+    </form>
+  </footer>
 </body>
 </html>

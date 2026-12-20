@@ -34,3 +34,44 @@ jobs:
       - name: Build and test
         shell: bash
         run: ./gradlew build
+
+  site:
+    name: Make the read-only copy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+
+      - name: Copy the pages of a running forum
+        run: |
+          ./gradlew :web:bootJar
+          java -jar web/build/libs/web.jar --forum.demo=true --forum.showcase=true &
+          curl --retry 30 --retry-delay 1 --retry-connrefused -sSfo /dev/null http://127.0.0.1:8080/
+          wget --mirror --page-requisites --adjust-extension --convert-links --no-host-directories \
+            --restrict-file-names=windows -e robots=off --no-verbose --directory-prefix=site http://127.0.0.1:8080/
+
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  publish:
+    name: Publish the read-only copy
+    if: github.ref == 'refs/heads/master'
+    needs: [build, site]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5

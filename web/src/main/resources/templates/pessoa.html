@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org" th:replace="~{base :: pagina(${pessoa.name}, ~{::section})}">
+<body>
+<section class="estreita">
+  <h1 th:text="${pessoa.name}">Ana</h1>
+  <p class="meta" th:text="|${pessoa.reputation} de reputação|">0 de reputação</p>
+  <details class="explica">
+    <summary>Como a reputação é calculada</summary>
+    <p>Cada voto positivo vale 10 pontos, cada negativo tira 2, e uma resposta aceita vale 15.</p>
+  </details>
+  <h2 th:text="|Perguntas (${perguntas.size()})|">Perguntas</h2>
+  <th:block th:unless="${perguntas.empty}"><ol th:replace="~{partes :: lista(${perguntas})}"></ol></th:block>
+  <p class="vazio" th:if="${perguntas.empty}">Nenhuma pergunta.</p>
+  <h2 th:text="|Respostas (${respostas.size()})|">Respostas</h2>
+  <ul class="respostas" th:unless="${respostas.empty}">
+    <li th:each="r : ${respostas}">
+      <a th:href="@{/perguntas/{p}(p=${r.questionId})} + '#resposta-' + ${r.id}" th:text="${r.question}">Pergunta</a>
+      <span class="meta"><th:block th:text="|nota ${r.score}|"/><b class="bom" th:if="${r.accepted}"> · aceita</b></span>
+    </li>
+  </ul>
+  <p class="vazio" th:if="${respostas.empty}">Nenhuma resposta.</p>
+</section>
+</body>
+</html>

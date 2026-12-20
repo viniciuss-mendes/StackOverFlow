@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org" th:replace="~{base :: pagina('Busca', ~{::section})}">
+<body>
+<section class="estreita">
+  <h1 th:text="${#strings.isEmpty(busca)} ? 'Busca' : |Busca: ${busca}|">Busca</h1>
+  <th:block th:if="${perguntas != null}">
+    <p class="meta" th:unless="${total == 0}" th:text="${total == 1} ? '1 pergunta' : |${total} perguntas|">2 perguntas</p>
+    <th:block th:unless="${perguntas.empty}"><ol th:replace="~{partes :: lista(${perguntas})}"></ol></th:block>
+    <p class="vazio" th:if="${perguntas.empty}">Nenhuma pergunta encontrada. Tente menos palavras ou tire os colchetes.</p>
+    <p class="paginas">
+      <a th:if="${pagina > 1}" th:href="@{/busca(q=${busca},pagina=${pagina - 1})}">Anteriores</a>
+      <a th:unless="${ultima}" th:href="@{/busca(q=${busca},pagina=${pagina + 1})}">Próximas</a>
+    </p>
+  </th:block>
+</section>
+</body>
+</html>

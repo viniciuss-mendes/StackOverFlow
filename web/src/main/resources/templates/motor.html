@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org" th:replace="~{base :: pagina('Motor', ~{::section})}">
+<body>
+<section>
+  <h1>O motor do fórum</h1>
+  <p class="introducao">Não há banco de dados. Cada pergunta, resposta e voto vai para arquivos que o próprio programa organiza, e os índices
+    que os encontram foram escritos neste projeto. Esta página mostra esses arquivos como estão agora.
+    Para ver uma árvore crescer, abra o <a th:href="@{/motor/laboratorio}">laboratório</a>.</p>
+
+  <h2 id="arvore">Uma busca na árvore B+</h2>
+  <p>A busca lê um nó por nível, da raiz até uma folha. Cada nó é uma página de 4 KB do arquivo.</p>
+  <form class="linha" th:unless="${vitrine}" th:action="@{/motor} + '#arvore'" method="get">
+    <label>Índice
+      <select name="indice">
+        <option value="TEXT" th:selected="${indice.name() == 'TEXT'}">palavras do texto</option>
+        <option value="KEYWORDS" th:selected="${indice.name() == 'KEYWORDS'}">palavras-chave</option>
+        <option value="QUESTIONS_BY_AUTHOR" th:selected="${indice.name() == 'QUESTIONS_BY_AUTHOR'}">perguntas de uma pessoa (número)</option>
+        <option value="ANSWERS_BY_QUESTION" th:selected="${indice.name() == 'ANSWERS_BY_QUESTION'}">respostas de uma pergunta (número)</option>
+      </select></label>
+    <label>Chave <input name="chave" required maxlength="60" th:value="${chave}"></label>
+    <button>Procurar</button>
+  </form>
+  <p>Exemplos:
+    <th:block th:each="e, i : ${exemplos}"><a th:href="@{/motor(indice=${e.index},chave=${e.key})} + '#arvore'" th:text="${e.label}">java</a><th:block th:text="${i.last} ? '.' : ', '"/></th:block></p>
+  <ol class="caminho" th:if="${caminho}">
+    <li th:each="n, i : ${caminho}">
+      <p class="meta" th:text="|${n.leaf ? 'Folha' : (i.first ? 'Raiz' : 'Nó')}, página ${n.page} do arquivo, ${n.size} ${n.size == 1 ? 'chave' : 'chaves'}|">Raiz</p>
+      <p class="chaves">
+        <span class="meta" th:if="${n.before > 0}" th:text="|${n.before} antes|">3 antes</span>
+        <th:block th:each="k : ${n.keys}"><mark th:if="${k.match}" th:text="${k.text}">a</mark><span th:unless="${k.match}" th:text="${k.text}">a</span></th:block>
+        <span class="meta" th:if="${n.after > 0}" th:text="|${n.after} depois|">3 depois</span>
+      </p>
+    </li>
+    <li th:if="${ids.empty}">A chave <b th:text="${procurada}">a</b> não está na árvore.</li>
+    <li th:unless="${ids.empty}"><th:block th:text="${ids.size() == 1} ? 'Encontrou o registro ' : |Encontrou ${ids.size()} registros: |"/><th:block th:text="${#strings.listJoin(ids, ', ')}"/>.</li>
+  </ol>
+
+  <h2 id="registro">Do número ao registro</h2>
+  <p>Com o número na mão, um hash extensível diz em que posição do arquivo está o registro, com duas leituras.</p>
+  <form class="linha" th:unless="${vitrine}" th:action="@{/motor} + '#registro'" method="get">
+    <label>Número da pergunta <input type="number" name="pergunta" min="1" required th:value="${busca_hash?.key}"></label>
+    <button>Localizar</button>
+  </form>
+  <p th:if="${vitrine and busca_hash == null}"><a th:href="@{/motor(pergunta=1)} + '#registro'">Localizar a pergunta 1</a>.</p>
+  <ol class="passos" th:if="${busca_hash}" th:object="${busca_hash}">
+    <li th:if="*{globalDepth == 0}">O diretório ainda tem uma só entrada. Quando um balde encher, ele dobra, e os últimos bits do número passam a escolher a entrada.</li>
+    <li th:unless="*{globalDepth == 0}">O diretório tem <b th:text="${entradas}">4</b> entradas, então os últimos <b th:text="*{globalDepth}">2</b> bits de <th:block th:text="*{key}"/> escolhem a entrada: <code th:text="${bits}">01</code>.</li>
+    <li>A entrada <b th:text="*{entry}">1</b> aponta para o balde <b th:text="*{bucket}">1</b>, que tem <th:block th:text="*{used}"/> de <th:block th:text="*{capacity}"/> lugares ocupados.</li>
+    <li th:if="*{position.present}">O balde diz que o registro começa no byte <b th:text="*{position.asLong}">0</b> de <code>questions.db</code>.</li>
+    <li th:unless="*{position.present}">O balde não tem esse número: a pergunta não existe.</li>
+  </ol>
+
+  <h2>As árvores</h2>
+  <div class="rolagem" tabindex="0" role="region" aria-label="As árvores">
+  <table>
+    <thead><tr><th scope="col">Arquivo</th><th scope="col">O que encontra</th><th scope="col" class="n">Entradas</th><th scope="col" class="n">Níveis</th><th scope="col" class="n">Tamanho</th></tr></thead>
+    <tbody>
+      <tr th:each="t : ${arvores}"><td><code th:text="${t.file}">text</code></td><td th:text="${t.purpose}">palavra</td><td class="n" th:text="${t.entries}">1</td><td class="n" th:text="${t.height}">1</td><td class="n" th:text="|${t.kilobytes} KB|">4 KB</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h2>Gravação segura</h2>
+  <p>Uma mudança atinge vários arquivos. Antes de tocar em qualquer um, o programa grava as páginas novas em um registro
+    (<i>write-ahead log</i>) e espera o disco confirmar. Se a energia cair no meio, a próxima partida repete o que está completo no registro
+    e ignora o que ficou pela metade.</p>
+  <dl class="fatos">
+    <div><dt>Transações confirmadas desde a partida</dt><dd th:text="${numeros.commits}">0</dd></div>
+    <div><dt>Recuperadas do registro na partida</dt><dd th:text="${numeros.recovered}">0</dd></div>
+    <div><dt>Tamanho do registro</dt><dd th:text="|${numeros.logBytes / 1024} KB|">0</dd></div>
+    <div><dt>Páginas achadas na memória</dt><dd th:text="${numeros.cacheHits}">0</dd></div>
+    <div><dt>Páginas lidas do disco</dt><dd th:text="${numeros.diskReads}">0</dd></div>
+  </dl>
+</section>
+</body>
+</html>

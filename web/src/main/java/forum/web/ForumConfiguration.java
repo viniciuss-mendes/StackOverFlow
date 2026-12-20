@@ -35,7 +35,7 @@ class ForumConfiguration {
     /** Runs before the server starts, so that nobody sees the forum half filled. */
     @Bean
     @ConditionalOnProperty("forum.demo")
-    InitializingBean demoData(AccountService accounts, ForumService forum) {
-        return () -> new DemoData(accounts, forum).fillWhenEmpty();
+    InitializingBean demoData(AccountService accounts, ForumDatabase database) {
+        return () -> new DemoData(accounts, database).fillWhenEmpty();
     }
 }

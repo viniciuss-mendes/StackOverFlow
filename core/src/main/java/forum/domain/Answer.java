@@ -11,6 +11,11 @@ public record Answer(
         String text,
         boolean active) {
 
+    /** An answer that was not saved yet. */
+    public static Answer draft(int authorId, int questionId, Instant createdAt, String text) {
+        return new Answer(0, authorId, questionId, createdAt, 0, text, true);
+    }
+
     /** The first line of the text, for lists. */
     public String summary() {
         return text.lines().findFirst().orElse("");
@@ -18,6 +23,10 @@ public record Answer(
 
     public Target target() {
         return new Target(Target.Type.ANSWER, id);
+    }
+
+    public Answer withId(int newId) {
+        return new Answer(newId, authorId, questionId, createdAt, score, text, active);
     }
 
     public Answer edited(String newText) {
@@ -28,7 +37,7 @@ public record Answer(
         return new Answer(id, authorId, questionId, createdAt, score, text, false);
     }
 
-    public Answer voted(int change) {
-        return new Answer(id, authorId, questionId, createdAt, score + change, text, active);
+    public Answer withScore(int newScore) {
+        return new Answer(id, authorId, questionId, createdAt, newScore, text, active);
     }
 }

@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org" th:replace="~{base :: pagina('Palavras-chave', ~{::section})}">
+<body>
+<section>
+  <h1>Palavras-chave</h1>
+  <p class="vazio" th:if="${palavras.empty}">Nenhuma pergunta tem palavras-chave ainda.</p>
+  <ul class="contagem colunas">
+    <li th:each="k : ${palavras}"><a th:href="@{/busca(q=|[${k.name}]|)}" th:text="${k.name}">java</a> <span th:text="${k.questions}">1</span></li>
+  </ul>
+</section>
+</body>
+</html>
