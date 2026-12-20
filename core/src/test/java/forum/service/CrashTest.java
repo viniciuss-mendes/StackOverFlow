@@ -152,7 +152,9 @@ class CrashTest {
             while (confirmed.size() < 40) {
                 confirmed.add(Integer.parseInt(out.readLine()));
             }
-            process.destroyForcibly().waitFor();
+            // Not through the process itself, which on Linux would also close what it printed.
+            process.toHandle().destroyForcibly();
+            process.waitFor();
             for (String line = out.readLine(); line != null; line = out.readLine()) {
                 confirmed.add(Integer.parseInt(line));
             }
