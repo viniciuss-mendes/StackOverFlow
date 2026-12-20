@@ -1,0 +1,16 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org" th:replace="~{base :: pagina('Trocar senha', ~{::section})}">
+<body>
+<section class="estreita">
+  <h1>Trocar senha</h1>
+  <form class="cartao formulario" th:action="@{/senha}" method="post">
+    <label for="atual">Senha atual</label>
+    <input id="atual" name="atual" type="password" required autofocus autocomplete="current-password">
+    <label for="nova">Nova senha</label>
+    <small id="ajuda-nova">Pelo menos 8 caracteres.</small>
+    <input id="nova" name="nova" type="password" required minlength="8" autocomplete="new-password" aria-describedby="ajuda-nova">
+    <button>Salvar</button>
+  </form>
+</section>
+</body>
+</html>

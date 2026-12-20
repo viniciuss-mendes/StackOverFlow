@@ -1,0 +1,84 @@
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org">
+<body>
+
+<ul class="lista" th:fragment="lista(perguntas)">
+  <li class="cartao" th:each="p : ${perguntas}">
+    <dl class="numeros">
+      <div><dt>nota</dt><dd th:text="${p.score}">0</dd></div>
+      <div th:classappend="${p.answers > 0} ? 'respondida'"><dt th:text="${p.answers == 1} ? 'resposta' : 'respostas'">respostas</dt><dd th:text="${p.answers}">0</dd></div>
+    </dl>
+    <div class="resumo">
+      <h2>
+        <a th:if="${p.active}" th:href="@{/perguntas/{id}(id=${p.id})}" th:text="${p.title}">Título</a>
+        <th:block th:unless="${p.active}"><span th:text="${p.title}">Título</span> <span class="etiqueta">arquivada</span></th:block>
+      </h2>
+      <div th:replace="~{:: palavras(${p.keywords})}"></div>
+      <p class="meta"><span th:text="${p.author}">Ana</span> · <span th:text="${p.date}">data</span></p>
+    </div>
+  </li>
+</ul>
+
+<p class="palavras" th:fragment="palavras(palavras)">
+  <a th:each="k : ${palavras}" th:href="@{/(busca=${k})}" th:text="${k}">java</a>
+</p>
+
+<!-- id is the question. resposta is the answer. When the post is the question itself, resposta is
+     null and pergunta is its page, with the title and the keywords. -->
+<article class="post cartao" th:fragment="post(post, id, resposta, pergunta)">
+  <div class="votos">
+    <form th:if="${post.canVote}" th:action="@{/perguntas/{id}/votos(id=${id})}" method="post">
+      <input type="hidden" name="resposta" th:if="${resposta != null}" th:value="${resposta}">
+      <button class="voto" name="positivo" value="true" aria-label="Gostei" title="Gostei">▲</button>
+      <strong th:text="${post.score}">0</strong>
+      <button class="voto" name="positivo" value="false" aria-label="Não gostei" title="Não gostei">▼</button>
+    </form>
+    <strong th:unless="${post.canVote}" th:text="${post.score}">0</strong>
+    <small th:text="${membro != null and !post.canVote} ? 'você já votou' : 'nota'">nota</small>
+  </div>
+  <div class="corpo">
+    <div class="texto" th:if="${pergunta == null}" th:text="${post.text}">Texto</div>
+    <th:block th:if="${pergunta != null}">
+      <h1 th:text="${pergunta.title}">Título</h1>
+      <div class="texto" th:unless="${pergunta.details.empty}" th:text="${pergunta.details}">Texto</div>
+      <div th:replace="~{:: palavras(${pergunta.keywords})}"></div>
+    </th:block>
+    <p class="meta"><span th:text="${post.author}">Ana</span> · <span th:text="${post.date}">data</span></p>
+
+    <ul class="comentarios" th:if="${!post.comments.empty}">
+      <li th:each="c : ${post.comments}">
+        <span class="texto" th:text="${c.text}">Comentário</span>
+        <span class="meta" th:text="|${c.author} · ${c.date}|">Ana</span>
+      </li>
+    </ul>
+
+    <div class="acoes" th:if="${membro != null}">
+      <details>
+        <summary>Comentar</summary>
+        <form th:action="@{/perguntas/{id}/comentarios(id=${id})}" method="post">
+          <input type="hidden" name="resposta" th:if="${resposta != null}" th:value="${resposta}">
+          <textarea name="texto" rows="2" required maxlength="5000" aria-label="Comentário"></textarea>
+          <button>Publicar comentário</button>
+        </form>
+      </details>
+      <details th:if="${post.own}" th:with="base=${resposta != null} ? @{/perguntas/{id}/respostas/{r}(id=${id},r=${resposta})} : @{/perguntas/{id}(id=${id})}">
+        <summary>Alterar</summary>
+        <form th:action="${base + '/editar'}" method="post">
+          <textarea name="texto" rows="6" required maxlength="5000" aria-label="Texto" th:text="${post.text}"></textarea>
+          <input type="text" name="palavras" required aria-label="Palavras-chave, separadas por ponto e vírgula"
+                 th:if="${pergunta != null}" th:value="${#strings.listJoin(pergunta.keywords, '; ')}">
+          <button>Salvar</button>
+        </form>
+      </details>
+      <details th:if="${post.own}" th:with="base=${resposta != null} ? @{/perguntas/{id}/respostas/{r}(id=${id},r=${resposta})} : @{/perguntas/{id}(id=${id})}">
+        <summary>Arquivar</summary>
+        <form th:action="${base + '/arquivar'}" method="post">
+          <p>Deixa de aparecer para todos. Não dá para desfazer.</p>
+          <button class="perigo">Arquivar mesmo assim</button>
+        </form>
+      </details>
+    </div>
+  </div>
+</article>
+
+</body>
+</html>

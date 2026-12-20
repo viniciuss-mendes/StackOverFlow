@@ -1,12 +1,22 @@
-# StackOverflow CLI
+# StackOverflow
 
 [![CI](https://github.com/viniciuss-mendes/StackOverFlow/actions/workflows/ci.yml/badge.svg)](https://github.com/viniciuss-mendes/StackOverFlow/actions/workflows/ci.yml)
 
-A question-and-answer forum for the terminal, in Java 17, that stores its data in files it manages
-itself. There is no database and no runtime dependency: the **B+ tree**, the **extendible hash** and
-the **inverted index** that find the records on disk are part of this repository.
+A question-and-answer forum in Java 17, for the browser and for the terminal, that stores its data in
+files it manages itself. There is no database: the **B+ tree**, the **extendible hash** and the
+**inverted index** that find the records on disk are part of this repository, with no dependencies.
+The web version uses Spring Boot on top of the same rules and the same files.
 
 The interface is in Portuguese.
+
+![A question with its votes, comments and answers](docs/question.png)
+
+<details>
+<summary>Home page</summary>
+
+![The latest questions, with their scores and keywords](docs/home.png)
+
+</details>
 
 ## What it does
 
@@ -15,6 +25,8 @@ The interface is in Portuguese.
 - Search by one or more keywords, ignoring case and accents, with the best score first
 - Answer, comment and vote, once per person on each question or answer
 - Keep everything between runs
+
+In the terminal, it looks like this:
 
 ```text
 Palavras-chave, separadas por ponto e vírgula (;): java;colecoes
@@ -38,29 +50,44 @@ Por Bruno em 02/01/2026 03:10 | nota 0
 
 You need a JDK, version 17 or later. Gradle is downloaded by the wrapper.
 
+**In the browser**, with sample questions:
+
 ```bash
-./gradlew installDist
-./build/install/stackoverflow-cli/bin/stackoverflow-cli
+./gradlew :web:bootRun --args="--forum.demo=true"
 ```
 
-On Windows, use `gradlew.bat` and `stackoverflow-cli.bat`. Data goes to a `data` folder in the current
-directory. To use another one, pass it as the first argument.
+Open <http://localhost:8080> and sign in as `ana@example.com`, `bruno@example.com` or
+`carla@example.com`, all with the password `demo-1234`. The samples only go into an empty forum. Leave
+`--args` out to start without them.
 
-Run the tests with `./gradlew test`.
+**In the terminal:**
+
+```bash
+./gradlew :cli:installDist
+./cli/build/install/stackoverflow-cli/bin/stackoverflow-cli
+```
+
+On Windows, use `gradlew.bat` and `stackoverflow-cli.bat`. Both versions keep the data in a `data`
+folder in the current directory, so they can share it, one at a time. To use another folder, pass it as
+the first argument in the terminal, or as `--forum.data=<folder>` in the web version.
+
+Run all the tests with `./gradlew test`.
 
 ## How it is built
 
 ```mermaid
 flowchart TD
-    cli["cli: menus and input"] --> service["service: rules, permissions, passwords"]
+    web["web: pages, with Spring Boot"] --> service["service: rules, permissions, passwords"]
+    cli["cli: menus and input"] --> service
     service --> data["data: records and the indexes that find them"]
     data --> storage["storage: files, B+ tree, hash, inverted index"]
     service --> domain["domain: immutable records"]
     data --> domain
 ```
 
-Each layer only knows the ones below it. `storage` knows nothing about forums, and `cli` is the only
-one that reads input or prints.
+Each layer only knows the ones below it, and `storage` knows nothing about forums. The build has three
+modules: `core`, with everything from `service` down and no dependencies, and the two interfaces,
+`cli` and `web`.
 
 | To find | Structure | Why |
 | --- | --- | --- |
@@ -78,19 +105,24 @@ hash needs to know: every other index stores ids, not positions.
 - Only the author can change or archive a post. The service layer checks this, not the menus.
 - Control characters are removed from what people write, so a post cannot send commands to the
   terminal of whoever reads it.
+- The pages run no scripts, and a Content Security Policy blocks any that a post might try to add. Text
+  is escaped, and forms carry a token so that other sites cannot submit them.
 - A file lock stops two copies of the program from writing to the same data.
 
 ### Tests
 
 The storage structures run thousands of random operations and are compared with the Java collections
 that should give the same result, including after the files are reopened. The rules have their own
-tests, and whole sessions are typed into the menus line by line. CI runs everything on Linux and
+tests, whole sessions are typed into the menus line by line, and the web tests send requests to the
+whole application. CI runs everything on Linux and
 Windows.
 
 ## Limitations
 
-- It is a local program for one person at a time. The password protects the menus, not the files:
-  whoever can open the data folder can read the posts.
+- It is meant to run on your own computer. The web version only accepts connections from it, because it
+  has no HTTPS and no limit on sign-in attempts.
+- The password protects the interface, not the files: whoever can open the data folder can read the
+  posts.
 - There are no transactions. If the computer stops in the middle of a write, an index may no longer
   match its records.
 - There is no password recovery, because the program does not send email.

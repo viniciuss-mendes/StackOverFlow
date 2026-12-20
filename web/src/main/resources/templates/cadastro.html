@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="pt-BR" xmlns:th="http://www.thymeleaf.org" th:replace="~{base :: pagina('Criar conta', ~{::section})}">
+<body>
+<section class="estreita">
+  <h1>Criar conta</h1>
+  <form class="cartao formulario" th:action="@{/cadastro}" method="post">
+    <label for="nome">Nome</label>
+    <input id="nome" name="nome" required maxlength="100" autofocus autocomplete="name" th:value="${nome}">
+    <label for="email">E-mail</label>
+    <input id="email" name="email" type="email" required autocomplete="username" th:value="${email}">
+    <label for="senha">Senha</label>
+    <small id="ajuda-senha">Pelo menos 8 caracteres.</small>
+    <input id="senha" name="senha" type="password" required minlength="8" autocomplete="new-password" aria-describedby="ajuda-senha">
+    <button>Criar conta</button>
+  </form>
+</section>
+</body>
+</html>
