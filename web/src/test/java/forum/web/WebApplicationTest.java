@@ -206,15 +206,18 @@ class WebApplicationTest {
                 .andExpect(status().isOk())
                 .andExpect(content().string(containsString("E-mail já cadastrado.")))
                 .andExpect(content().string(containsString("value=\"Davi\"")));
-        web.perform(
-                        post("/cadastro")
-                                .with(csrf())
-                                .param("nome", "Davi")
-                                .param("email", "davi@example.com")
-                                .param("senha", DemoData.PASSWORD))
-                .andExpect(redirectedUrl("/entrar"));
-
-        MockHttpSession davi = signIn("davi@example.com");
+        MockHttpSession davi =
+                (MockHttpSession)
+                        web.perform(
+                                post("/cadastro")
+                                        .with(csrf())
+                                        .param("nome", "Davi")
+                                        .param("email", "davi@example.com")
+                                        .param("senha", DemoData.PASSWORD))
+                        .andExpect(redirectedUrl("/"))
+                        .andReturn()
+                        .getRequest()
+                        .getSession();
         MockHttpSession elsewhere = signIn("davi@example.com");
         web.perform(form("/senha", davi).param("atual", "errada").param("nova", "nova-senha"))
                 .andExpect(content().string(containsString("Senha atual incorreta.")));
@@ -238,7 +241,12 @@ class WebApplicationTest {
         MockHttpSession ana = signIn("ana@example.com");
 
         web.perform(post("/perguntas/2/votos").session(ana).param("valor", "1"))
-                .andExpect(status().isForbidden());
+                .andExpect(redirectedUrl("/entrar?vencido"));
+        assertEquals(0, forum.voteOf(1, forum.question(2).target()));
+        web.perform(post("/cadastro").param("nome", "Eva"))
+                .andExpect(redirectedUrl("/cadastro?vencido"));
+        web.perform(get("/cadastro").param("vencido", ""))
+                .andExpect(content().string(containsString("aberto por tempo demais")));
         web.perform(get("/"))
                 .andExpect(
                         header().string(

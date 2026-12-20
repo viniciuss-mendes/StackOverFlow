@@ -2,8 +2,11 @@ package forum.web;
 
 import forum.service.AccountService;
 import forum.service.ForumException;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
 import java.io.IOException;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.core.session.SessionInformation;
 import org.springframework.security.core.session.SessionRegistry;
@@ -41,6 +44,7 @@ class AccountController {
             @RequestParam String nome,
             @RequestParam String email,
             @RequestParam String senha,
+            HttpServletRequest request,
             Model model,
             RedirectAttributes next)
             throws IOException {
@@ -52,8 +56,24 @@ class AccountController {
             model.addAttribute("email", email);
             return "cadastro";
         }
-        next.addFlashAttribute("aviso", "Conta criada. Agora é só entrar.");
-        return "redirect:/entrar";
+        try {
+            signIn(request, email, senha);
+        } catch (ServletException e) {
+            next.addFlashAttribute("aviso", "Conta criada. Agora é só entrar.");
+            return "redirect:/entrar";
+        }
+        next.addFlashAttribute("aviso", "Conta criada. Você já pode perguntar, responder e votar.");
+        return "redirect:/";
+    }
+
+    /** Does what the sign-in form does: a new session id, known to the registry. */
+    private void signIn(HttpServletRequest request, String email, String password)
+            throws ServletException {
+        request.getSession();
+        request.changeSessionId();
+        request.login(email, password);
+        Authentication member = (Authentication) request.getUserPrincipal();
+        sessions.registerNewSession(request.getSession().getId(), member.getPrincipal());
     }
 
     @GetMapping("/senha")
